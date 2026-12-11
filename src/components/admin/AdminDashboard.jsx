@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import Avatar from '@/components/Avatar';
 import Brand from '@/components/Brand';
+import ChangePasswordDialog from '@/components/admin/ChangePasswordDialog';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import EntryDrawer from '@/components/admin/EntryDrawer';
 import {
@@ -13,6 +14,7 @@ import {
   DatabaseIcon,
   ExternalLinkIcon,
   InfoIcon,
+  KeyIcon,
   LogoutIcon,
   PencilIcon,
   PlusIcon,
@@ -60,6 +62,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
   const [drawer, setDrawer] = useState(null);
   const [confirmEntry, setConfirmEntry] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
   const filtersActive = Boolean(query || severity || category);
@@ -231,6 +234,14 @@ export default function AdminDashboard({ userName = 'admin' }) {
         </div>
 
         <div className="admin-sidebar__bottom">
+          <button
+            type="button"
+            className="admin-nav__item"
+            onClick={() => setPasswordOpen(true)}
+          >
+            <KeyIcon size={18} />
+            Alterar senha
+          </button>
           <a className="admin-nav__item" href="/" target="_blank" rel="noreferrer">
             <ExternalLinkIcon size={18} />
             Ver site público
@@ -268,6 +279,15 @@ export default function AdminDashboard({ userName = 'admin' }) {
               Ver site
               <ExternalLinkIcon size={15} />
             </a>
+            <button
+              type="button"
+              className="icon-btn admin-mobile-only"
+              onClick={() => setPasswordOpen(true)}
+              aria-label="Alterar senha"
+              title="Alterar senha"
+            >
+              <KeyIcon size={16} />
+            </button>
             <button
               type="button"
               className="icon-btn admin-mobile-only"
@@ -611,6 +631,22 @@ export default function AdminDashboard({ userName = 'admin' }) {
           loading={deleting}
           onCancel={() => !deleting && setConfirmEntry(null)}
           onConfirm={handleDelete}
+        />
+      )}
+
+      {passwordOpen && (
+        <ChangePasswordDialog
+          onClose={() => setPasswordOpen(false)}
+          onChanged={() => {
+            setPasswordOpen(false);
+            setToast({
+              type: 'success',
+              message: 'Senha alterada. Entre novamente com a nova senha.',
+            });
+            window.setTimeout(() => {
+              window.location.href = '/admin/login?senha=alterada';
+            }, 1000);
+          }}
         />
       )}
 

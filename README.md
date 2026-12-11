@@ -16,6 +16,7 @@ Aplicação de blacklist comunitária para a WePlay, com **consulta pública por
   - filtros por gravidade e categoria;
   - cadastro em duas etapas: consulta do perfil na WePlay → revisão dos dados → publicação;
   - fallback de preenchimento manual de nome/foto quando a WePlay não retorna o perfil;
+  - alteração de senha pelo próprio painel, com hash scrypt persistido no MongoDB;
   - edição e remoção de registros;
   - estatísticas (total, alta gravidade, novos em 7 dias).
 - **Integração server-side com a WePlay** via AES-128-CBC, com cache de 10 minutos. A chave nunca chega ao navegador.
@@ -162,16 +163,23 @@ O app cria automaticamente a coleção `blacklist` e os índices:
 
 ### Deploy sem Git (Vercel CLI)
 
-A Vercel não exige repositório Git. O CLI envia os arquivos locais diretamente:
+A Vercel não exige repositório Git. O projeto inclui o comando:
 
 ```bash
-npm install -g vercel
-vercel login
-vercel link --project SEU_PROJETO
-vercel --prod
+npm run deploy
 ```
 
-Antes do `vercel --prod`, cadastre as variáveis de ambiente no projeto (a CLI também aceita `vercel env add`). O `.vercelignore` já exclui `.env.local`, `.data`, `.next`, `node_modules` e screenshots do upload.
+Ele cria uma cópia limpa do projeto (sem `.git`, `.env.local`, `.data` ou `node_modules`), envia pelo Vercel CLI e publica em produção com `--prod`.
+
+Na primeira vez em outra máquina:
+
+```bash
+npx vercel login
+npx vercel link
+npm run deploy
+```
+
+Nesta máquina o projeto já está vinculado e o login está em `.vercel-cli`. As variáveis de ambiente ficam no projeto da Vercel; o `.vercelignore` impede o envio de segredos locais.
 
 ### Observações de produção
 
@@ -217,12 +225,15 @@ O navegador nunca vê a chave AES nem a resposta bruta. A consulta é cacheada p
 ## Segurança e privacidade
 
 - Usuário e senha do painel comparados com `timingSafeEqual` (hash SHA-256).
+- A nova senha é armazenada como hash **scrypt** com salt aleatório na coleção `admin_settings`; `ADMIN_PASSWORD` funciona como senha inicial e fallback enquanto não houver senha alterada.
+- Ao alterar a senha, a sessão atual é encerrada e é necessário entrar novamente.
 - Cookie de sessão assinado com HMAC-SHA256, `httpOnly`, `SameSite=Lax` e `Secure` em produção.
 - Rotas administrativas exigem sessão; o layout `/admin` redireciona para o login.
 - A consulta pública expõe apenas: nickname, avatar, ID, categoria, gravidade, motivo e data. **Notas internas e links de evidência nunca são retornados ao público.**
 - Rate limit: 60 consultas/min por IP no site, 40/min no lookup da WePlay, 8 tentativas de login a cada 10 minutos.
 - Recomenda-se preencher o motivo sem dados pessoais sensíveis e manter as evidências apenas no campo interno.
 - O projeto não remove automaticamente registros; a moderação deve revisar e excluir casos indevidos.
+- **Esqueceu a senha alterada?** Apague o documento `{ _id: "admin" }` da coleção `admin_settings` no MongoDB. O login volta a aceitar o valor de `ADMIN_PASSWORD`. No modo demonstração, apague `.data/admin-settings.json`.
 
 ---
 
@@ -257,9 +268,13 @@ src/
    ├─ store.js                     # repositório Mongo/demo
    ├─ mongo.js                     # conexão e índices
    ├─ auth.js                      # credenciais e sessão
+   ├─ admin-auth.js                # login com senha do banco/env
+   ├─ admin-settings.js            # hash scrypt da senha
    ├─ validation.js
    ├─ rate-limit.js
    └─ constants.js
+scripts/
+└─ deploy.mjs                     # npm run deploy (Vercel CLI)
 ```
 
 ---
@@ -277,6 +292,7 @@ src/
 | `POST` | `/api/admin/entries` | sessão | Consulta a WePlay e cria o registro |
 | `PATCH` | `/api/admin/entries/:id` | sessão | Edita motivo/categoria/gravidade/evidência/notas |
 | `DELETE` | `/api/admin/entries/:id` | sessão | Remove o registro |
+| `POST` | `/api/admin/password` | sessão | Altera a senha do painel |
 | `POST` | `/api/admin/weplay/player` | sessão | Consulta nome/foto na WePlay |
 
 ---
@@ -309,6 +325,7 @@ src/
 | `npm run dev` | Servidor local em `http://localhost:3000` |
 | `npm run build` | Build de produção |
 | `npm start` | Sobe o build de produção |
+| `npm run deploy` | Publica em produção na Vercel sem usar Git |
 
 ---
 

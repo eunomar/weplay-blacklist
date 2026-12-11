@@ -1,17 +1,18 @@
 import { NextResponse } from 'next/server';
 
-import { apiError, readJson } from '@/lib/api';
+import { apiError, readJson, storeErrorResponse } from '@/lib/api';
+import { authenticateAdmin } from '@/lib/admin-auth';
 import {
   SESSION_COOKIE,
   createSessionToken,
   isAuthConfigured,
   sessionCookieOptions,
-  verifyCredentials,
 } from '@/lib/auth';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 20;
 
 export async function POST(request) {
   if (!isAuthConfigured()) {
@@ -45,12 +46,17 @@ export async function POST(request) {
     return apiError('Informe o usuário e a senha do painel.', 400, 'CREDENTIALS_REQUIRED');
   }
 
-  if (!verifyCredentials(username, password)) {
-    return apiError(
-      'Usuário ou senha incorretos. Verifique e tente novamente.',
-      401,
-      'INVALID_CREDENTIALS'
-    );
+  try {
+    const valid = await authenticateAdmin(username, password);
+    if (!valid) {
+      return apiError(
+        'Usuário ou senha incorretos. Verifique e tente novamente.',
+        401,
+        'INVALID_CREDENTIALS'
+      );
+    }
+  } catch (error) {
+    return storeErrorResponse(error);
   }
 
   const response = NextResponse.json({ ok: true, user: username.toLowerCase() });

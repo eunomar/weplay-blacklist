@@ -32,17 +32,22 @@ export function isAuthConfigured() {
   return Boolean(getAdminUser() && getPassword() && process.env.AUTH_SECRET);
 }
 
-export function verifyCredentials(username, password) {
+export function verifyAdminUsername(username) {
   const expectedUser = getAdminUser();
+  if (!expectedUser || !username) return false;
+
+  return safeEqual(String(username).trim().toLowerCase(), expectedUser.toLowerCase());
+}
+
+export function verifyEnvironmentPassword(password) {
   const expectedPassword = getPassword();
+  if (!expectedPassword || !password) return false;
 
-  if (!expectedUser || !expectedPassword) return false;
-  if (!username || !password) return false;
+  return safeEqual(password, expectedPassword);
+}
 
-  const userMatches = safeEqual(String(username).trim().toLowerCase(), expectedUser.toLowerCase());
-  const passwordMatches = safeEqual(password, expectedPassword);
-
-  return userMatches && passwordMatches;
+export function verifyCredentials(username, password) {
+  return verifyAdminUsername(username) && verifyEnvironmentPassword(password);
 }
 
 function sign(payload) {

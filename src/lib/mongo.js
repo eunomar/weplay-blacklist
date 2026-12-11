@@ -9,7 +9,7 @@ export function isMongoConfigured() {
   return Boolean(process.env.MONGODB_URI);
 }
 
-export async function getCollection() {
+export async function getCollection(name = 'blacklist') {
   const uri = process.env.MONGODB_URI;
 
   if (!uri) {
@@ -52,21 +52,24 @@ export async function getCollection() {
     );
   }
 
-  const collection = client.db(DB_NAME).collection('blacklist');
+  const collection = client.db(DB_NAME).collection(name);
 
-  if (!globalCache.__wpMongoIndexes) {
-    globalCache.__wpMongoIndexes = collection
-      .createIndexes([
-        { key: { idKey: 1 }, name: 'uniq_player_id', unique: true },
-        { key: { createdAt: -1 }, name: 'recent_entries' },
-        { key: { severity: 1 }, name: 'by_severity' },
-      ])
-      .catch((error) => {
-        globalCache.__wpMongoIndexes = null;
-        console.error('[mongo] não foi possível criar índices:', error.message);
-      });
+  if (name === 'blacklist') {
+    if (!globalCache.__wpMongoIndexes) {
+      globalCache.__wpMongoIndexes = collection
+        .createIndexes([
+          { key: { idKey: 1 }, name: 'uniq_player_id', unique: true },
+          { key: { createdAt: -1 }, name: 'recent_entries' },
+          { key: { severity: 1 }, name: 'by_severity' },
+        ])
+        .catch((error) => {
+          globalCache.__wpMongoIndexes = null;
+          console.error('[mongo] não foi possível criar índices:', error.message);
+        });
+    }
+
+    await globalCache.__wpMongoIndexes;
   }
 
-  await globalCache.__wpMongoIndexes;
   return collection;
 }

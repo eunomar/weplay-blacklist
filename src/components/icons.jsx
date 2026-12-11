@@ -138,6 +138,17 @@ export function CalendarIcon(props) {
   );
 }
 
+export function KeyIcon(props) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="m11 12 8.5-8.5" />
+      <path d="m16 3.5 5 5" />
+      <path d="m14 5.5 3 3" />
+    </Svg>
+  );
+}
+
 export function LockIcon(props) {
   return (
     <Svg {...props}>

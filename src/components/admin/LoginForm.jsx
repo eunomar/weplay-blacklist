@@ -1,11 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Brand from '@/components/Brand';
 import {
   ArrowRightIcon,
+  CheckCircleIcon,
   ExternalLinkIcon,
   InfoIcon,
   LockIcon,
@@ -20,6 +21,17 @@ export default function LoginForm() {
   const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('senha') === 'alterada') {
+      setNotice('Senha alterada com sucesso. Entre com a nova senha.');
+      const url = new URL(window.location.href);
+      url.searchParams.delete('senha');
+      window.history.replaceState(null, '', url);
+    }
+  }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -74,6 +86,13 @@ export default function LoginForm() {
           <p className="login-card__lead">
             Entre com seu usuário e senha de moderação para gerenciar a blacklist da comunidade.
           </p>
+
+          {notice && (
+            <div className="form-success" role="status">
+              <CheckCircleIcon size={16} />
+              <span>{notice}</span>
+            </div>
+          )}
 
           <form className="login-form" onSubmit={handleSubmit}>
             <div className="field">
