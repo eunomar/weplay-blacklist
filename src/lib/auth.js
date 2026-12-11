@@ -3,29 +3,22 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 export const SESSION_COOKIE = 'wp_admin_session';
 export const SESSION_MAX_AGE = 60 * 60 * 8; // 8 horas
 
-const DEV_USER = 'admin';
-const DEV_PASSWORD = 'weplay2026';
-const DEV_SECRET = 'dev-only-weplay-blacklist-session-secret';
-
 function isProduction() {
   return process.env.NODE_ENV === 'production';
 }
 
 function getSecret() {
   if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
-  if (!isProduction()) return DEV_SECRET;
   throw new Error('AUTH_SECRET_NOT_CONFIGURED');
 }
 
 function getAdminUser() {
   if (process.env.ADMIN_USER) return process.env.ADMIN_USER.trim();
-  if (!isProduction()) return DEV_USER;
   return null;
 }
 
 function getPassword() {
   if (process.env.ADMIN_PASSWORD) return process.env.ADMIN_PASSWORD;
-  if (!isProduction()) return DEV_PASSWORD;
   return null;
 }
 
@@ -36,9 +29,7 @@ function safeEqual(left, right) {
 }
 
 export function isAuthConfigured() {
-  return Boolean(
-    getAdminUser() && getPassword() && (process.env.AUTH_SECRET || !isProduction())
-  );
+  return Boolean(getAdminUser() && getPassword() && process.env.AUTH_SECRET);
 }
 
 export function verifyCredentials(username, password) {
