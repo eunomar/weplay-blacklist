@@ -1,0 +1,11 @@
+.git
+.vercel
+.next
+node_modules
+.data
+.tools
+.vercel-cli
+screenshots
+.env
+.env.local
+.env*.local

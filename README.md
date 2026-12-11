@@ -160,6 +160,19 @@ O app cria automaticamente a coleção `blacklist` e os índices:
    - `https://SEU-DOMINIO.vercel.app/admin`
    - `https://SEU-DOMINIO.vercel.app/api/public/check?id=SEU_ID_DE_TESTE`
 
+### Deploy sem Git (Vercel CLI)
+
+A Vercel não exige repositório Git. O CLI envia os arquivos locais diretamente:
+
+```bash
+npm install -g vercel
+vercel login
+vercel link --project SEU_PROJETO
+vercel --prod
+```
+
+Antes do `vercel --prod`, cadastre as variáveis de ambiente no projeto (a CLI também aceita `vercel env add`). O `.vercelignore` já exclui `.env.local`, `.data`, `.next`, `node_modules` e screenshots do upload.
+
 ### Observações de produção
 
 - **Não** suba o `.env.local` para o repositório.
