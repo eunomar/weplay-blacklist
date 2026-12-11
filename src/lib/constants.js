@@ -1,9 +1,9 @@
 export const CATEGORIES = [
   {
-    value: 'cheat',
-    label: 'Cheat / Hacks',
-    short: 'Cheat',
-    description: 'Mira automática, wallhack, mods ou qualquer vantagem ilegítima.',
+    value: 'theft',
+    label: 'Roubo / tentativa',
+    short: 'Roubo',
+    description: 'Roubo de conta, itens ou tentativa de tomar vantagem indevida.',
   },
   {
     value: 'scam',
@@ -42,7 +42,16 @@ export const SEVERITIES = [
   },
 ];
 
-export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((item) => [item.value, item]));
+export const CATEGORY_MAP = {
+  ...Object.fromEntries(CATEGORIES.map((item) => [item.value, item])),
+  // Compatibilidade com registros antigos criados antes da troca da categoria.
+  cheat: {
+    value: 'cheat',
+    label: 'Roubo / tentativa',
+    short: 'Roubo',
+    description: 'Roubo de conta, itens ou tentativa de tomar vantagem indevida.',
+  },
+};
 export const SEVERITY_MAP = Object.fromEntries(SEVERITIES.map((item) => [item.value, item]));
 export const CATEGORY_VALUES = new Set(CATEGORIES.map((item) => item.value));
 export const SEVERITY_VALUES = new Set(SEVERITIES.map((item) => item.value));

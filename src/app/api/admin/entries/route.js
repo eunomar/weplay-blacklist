@@ -1,6 +1,7 @@
 import { apiError, noStoreJson, readJson, storeErrorResponse } from '@/lib/api';
 import { getSessionFromRequest } from '@/lib/auth';
 import { CATEGORY_VALUES, SEVERITY_VALUES } from '@/lib/constants';
+import { getEvidenceImagesMetadata } from '@/lib/evidence-store';
 import { lookupWeplayPlayer, WeplayError } from '@/lib/weplay';
 import {
   createEntry,
@@ -11,6 +12,7 @@ import {
 } from '@/lib/store';
 import {
   validateEntryFields,
+  validateEvidenceImageIds,
   validateManualPlayer,
   validatePlayerIdInput,
 } from '@/lib/validation';
@@ -68,6 +70,9 @@ export async function POST(request) {
   const fields = validateEntryFields(body);
   if (!fields.ok) return apiError(fields.error, 400, 'INVALID_FIELDS');
 
+  const imageIds = validateEvidenceImageIds(body.evidenceImageIds);
+  if (!imageIds.ok) return apiError(imageIds.error, 400, 'INVALID_EVIDENCE_IMAGES');
+
   try {
     const existing = await findActiveByPlayerId(idCheck.value);
     if (existing) {
@@ -94,10 +99,13 @@ export async function POST(request) {
       player = await lookupWeplayPlayer(idCheck.value, { fresh: Boolean(body.fresh) });
     }
 
+    const evidenceImages = await getEvidenceImagesMetadata(imageIds.value);
+
     const entry = await createEntry({
       playerId: player.playerId,
       nickname: player.nickname,
       avatar: player.avatar,
+      evidenceImages,
       ...fields.value,
     });
 

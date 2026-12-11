@@ -27,6 +27,7 @@ export async function getCollection(name = 'blacklist') {
       serverSelectionTimeoutMS: 9000,
       connectTimeoutMS: 9000,
       socketTimeoutMS: 20000,
+      promoteBuffers: true,
     });
 
     globalCache.__wpMongoPromise = client.connect().catch((error) => {

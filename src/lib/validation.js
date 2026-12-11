@@ -1,4 +1,5 @@
 import { CATEGORY_VALUES, SEVERITY_VALUES } from '@/lib/constants';
+import { MAX_EVIDENCE_IMAGES } from '@/lib/evidence-constants';
 import { isValidPlayerId, normalizePlayerId } from '@/lib/player-id';
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
@@ -58,6 +59,37 @@ export function validateManualPlayer(body) {
   }
 
   return { ok: true, value: { nickname, avatar } };
+}
+
+const EVIDENCE_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function validateEvidenceImageIds(value) {
+  if (value === undefined || value === null) return { ok: true, value: [] };
+
+  if (!Array.isArray(value)) {
+    return { ok: false, error: 'Lista de imagens inválida.' };
+  }
+
+  if (value.length > MAX_EVIDENCE_IMAGES) {
+    return {
+      ok: false,
+      error: `Anexe no máximo ${MAX_EVIDENCE_IMAGES} imagens.`,
+    };
+  }
+
+  const ids = value.map(String);
+  const unique = [...new Set(ids)];
+
+  if (unique.length !== ids.length) {
+    return { ok: false, error: 'Uma imagem foi enviada mais de uma vez.' };
+  }
+
+  if (ids.some((id) => !EVIDENCE_ID_PATTERN.test(id))) {
+    return { ok: false, error: 'Identificador de imagem inválido.' };
+  }
+
+  return { ok: true, value: ids };
 }
 
 export function validatePlayerIdInput(raw) {

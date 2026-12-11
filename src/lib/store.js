@@ -74,7 +74,7 @@ function demoSeed() {
     {
       playerId: 'demo-cheat-01',
       nickname: 'NovaRage',
-      category: 'cheat',
+      category: 'theft',
       severity: 'critical',
       reason:
         'Uso recorrente de mira automática em partidas ranqueadas. Registros em vídeo e testemunhos de três equipes.',
@@ -296,6 +296,7 @@ export async function createEntry(input) {
     category: input.category,
     severity: input.severity,
     evidenceUrl: input.evidenceUrl || '',
+    evidenceImages: Array.isArray(input.evidenceImages) ? input.evidenceImages : [],
     notes: input.notes || '',
   };
 

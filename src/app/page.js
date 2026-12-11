@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = {
   title: 'Consulta de jogadores',
   description:
-    'Pesquise o ID de um jogador da WePlay e veja se há registros ativos de cheat, golpe ou conduta tóxica.',
+    'Pesquise o ID de um jogador da WePlay e veja se há registros ativos de golpe, roubo ou conduta tóxica.',
 };
 
 export default async function HomePage() {

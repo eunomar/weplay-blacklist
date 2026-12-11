@@ -6,9 +6,9 @@ export const metadata = {
     template: '%s · WePlay Blacklist',
   },
   description:
-    'Consulte o ID de um jogador da WePlay e verifique se existe registro ativo de cheat, golpe, abuso ou conduta tóxica na blacklist comunitária.',
+    'Consulte o ID de um jogador da WePlay e verifique se existe registro ativo de golpe, roubo, abuso ou conduta tóxica na blacklist comunitária.',
   applicationName: 'WePlay Blacklist',
-  keywords: ['WePlay', 'blacklist', 'cheat', 'golpe', 'moderação', 'consulta de jogador'],
+  keywords: ['WePlay', 'blacklist', 'golpe', 'roubo', 'moderação', 'consulta de jogador'],
   robots: {
     index: true,
     follow: true,

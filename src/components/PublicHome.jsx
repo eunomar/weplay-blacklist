@@ -229,13 +229,13 @@ export default function PublicHome({ recent = [], stats = {}, demoMode = false, 
             </span>
 
             <h1>
-              Antes da próxima partida,
+              Antes do próximo recrutamento,
               <br />
               <span className="gradient-text">consulte a reputação.</span>
             </h1>
 
             <p className="hero__lead">
-              Pesquise o ID de um jogador e veja se existe registro ativo de cheat, golpe ou
+              Pesquise o ID de um jogador e veja se existe registro ativo de golpe, roubo ou
               conduta tóxica na nossa base. Rápido, gratuito e sem login.
             </p>
 

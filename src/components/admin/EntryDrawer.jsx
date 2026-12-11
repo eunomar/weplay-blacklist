@@ -15,6 +15,8 @@ import {
   XIcon,
 } from '@/components/icons';
 import { CATEGORIES, SEVERITIES } from '@/lib/constants';
+import { MAX_EVIDENCE_IMAGES } from '@/lib/evidence-constants';
+import { prepareEvidenceImage } from '@/lib/image-prep';
 import { ID_PATTERN, normalizePlayerId } from '@/lib/player-id';
 
 export default function EntryDrawer({ mode = 'create', entry = null, onClose, onSaved }) {
@@ -37,15 +39,35 @@ export default function EntryDrawer({ mode = 'create', entry = null, onClose, on
   const [manualAvatar, setManualAvatar] = useState('');
 
   const [reason, setReason] = useState(entry?.reason || '');
-  const [category, setCategory] = useState(entry?.category || 'cheat');
+  const [category, setCategory] = useState(
+    entry?.category === 'cheat' ? 'theft' : entry?.category || 'theft'
+  );
   const [severity, setSeverity] = useState(entry?.severity || 'high');
-  const [evidenceUrl, setEvidenceUrl] = useState(entry?.evidenceUrl || '');
   const [notes, setNotes] = useState(entry?.notes || '');
+
+  const [existingImages, setExistingImages] = useState(
+    Array.isArray(entry?.evidenceImages) ? entry.evidenceImages : []
+  );
+  const [newImages, setNewImages] = useState([]);
+  const [evidenceError, setEvidenceError] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
   const idRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const previewsRef = useRef([]);
+
+  useEffect(() => {
+    previewsRef.current = newImages.map((image) => image.preview);
+  }, [newImages]);
+
+  useEffect(
+    () => () => {
+      previewsRef.current.forEach((preview) => URL.revokeObjectURL(preview));
+    },
+    []
+  );
 
   useEffect(() => {
     if (!isEdit) idRef.current?.focus();
@@ -120,10 +142,60 @@ export default function EntryDrawer({ mode = 'create', entry = null, onClose, on
     setManualName('');
     setManualAvatar('');
     setReason('');
-    setEvidenceUrl('');
     setNotes('');
+    setExistingImages([]);
+    setNewImages([]);
+    setEvidenceError('');
+    previewsRef.current.forEach((preview) => URL.revokeObjectURL(preview));
+    previewsRef.current = [];
     setFormError('');
     window.setTimeout(() => idRef.current?.focus(), 30);
+  }
+
+  async function handleFiles(event) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    setEvidenceError('');
+
+    if (!files.length) return;
+
+    const slots = MAX_EVIDENCE_IMAGES - (existingImages.length + newImages.length);
+    if (files.length > slots) {
+      setEvidenceError(
+        `Você pode anexar no máximo ${MAX_EVIDENCE_IMAGES} imagens no total.`
+      );
+      return;
+    }
+
+    const prepared = [];
+
+    for (const file of files) {
+      try {
+        const preparedFile = await prepareEvidenceImage(file);
+        prepared.push({
+          file: preparedFile,
+          preview: URL.createObjectURL(preparedFile),
+        });
+      } catch (error) {
+        setEvidenceError(error.message);
+      }
+    }
+
+    if (prepared.length) {
+      setNewImages((current) => [...current, ...prepared]);
+    }
+  }
+
+  function removeExistingImage(id) {
+    setExistingImages((current) => current.filter((image) => image.id !== id));
+  }
+
+  function removeNewImage(index) {
+    setNewImages((current) => {
+      const image = current[index];
+      if (image) URL.revokeObjectURL(image.preview);
+      return current.filter((_, itemIndex) => itemIndex !== index);
+    });
   }
 
   const ready = Boolean(player) || (manualMode && manualName.trim().length >= 2);
@@ -147,16 +219,46 @@ export default function EntryDrawer({ mode = 'create', entry = null, onClose, on
 
     setSaving(true);
     setFormError('');
+    setEvidenceError('');
 
     try {
+      let uploadedImages = [];
+
+      if (newImages.length) {
+        const formData = new FormData();
+        newImages.forEach((image) => formData.append('images', image.file, image.file.name));
+
+        const uploadResponse = await fetch('/api/admin/evidence', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (uploadResponse.status === 401) {
+          window.location.href = '/admin/login';
+          return;
+        }
+
+        const uploadData = await uploadResponse.json().catch(() => ({}));
+        if (!uploadResponse.ok) {
+          throw new Error(uploadData.error || 'Não foi possível enviar as imagens.');
+        }
+
+        uploadedImages = uploadData.images || [];
+        previewsRef.current.forEach((preview) => URL.revokeObjectURL(preview));
+        previewsRef.current = [];
+        setNewImages([]);
+        setExistingImages((current) => [...current, ...uploadedImages]);
+      }
+
+      const allImages = [...existingImages, ...uploadedImages];
       const endpoint = isEdit ? `/api/admin/entries/${entry.id}` : '/api/admin/entries';
       const method = isEdit ? 'PATCH' : 'POST';
       const body = {
         reason,
         category,
         severity,
-        evidenceUrl,
         notes,
+        evidenceImageIds: allImages.map((image) => image.id),
         ...(isEdit
           ? {}
           : manualMode
@@ -465,17 +567,83 @@ export default function EntryDrawer({ mode = 'create', entry = null, onClose, on
               </div>
 
               <div className="field">
-                <label htmlFor="entry-evidence">Link de evidência (opcional)</label>
+                <span className="field__label">Evidências (até 3 imagens)</span>
+
+                <div className="evidence-grid">
+                  {existingImages.map((image) => (
+                    <figure className="evidence-thumb" key={image.id}>
+                      <img
+                        src={`/api/admin/evidence/${image.id}`}
+                        alt={image.filename}
+                        title={image.filename}
+                        loading="lazy"
+                      />
+                      <button
+                        type="button"
+                        className="evidence-thumb__remove"
+                        onClick={() => removeExistingImage(image.id)}
+                        disabled={saving}
+                        aria-label={`Remover ${image.filename}`}
+                      >
+                        <XIcon size={13} />
+                      </button>
+                    </figure>
+                  ))}
+
+                  {newImages.map((image, index) => (
+                    <figure className="evidence-thumb" key={image.preview}>
+                      <img src={image.preview} alt={image.file.name} title={image.file.name} />
+                      <button
+                        type="button"
+                        className="evidence-thumb__remove"
+                        onClick={() => removeNewImage(index)}
+                        disabled={saving}
+                        aria-label={`Remover ${image.file.name}`}
+                      >
+                        <XIcon size={13} />
+                      </button>
+                    </figure>
+                  ))}
+
+                  {existingImages.length + newImages.length < MAX_EVIDENCE_IMAGES && (
+                    <button
+                      type="button"
+                      className="evidence-add"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={!ready || saving}
+                    >
+                      <PlusIcon size={18} />
+                      <span>Anexar imagem</span>
+                    </button>
+                  )}
+                </div>
+
                 <input
-                  id="entry-evidence"
-                  type="url"
-                  className="input"
-                  placeholder="https://drive.google.com/…"
-                  value={evidenceUrl}
-                  onChange={(event) => setEvidenceUrl(event.target.value)}
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className="evidence-input"
+                  onChange={handleFiles}
                   disabled={!ready || saving}
                 />
-                <p className="field-hint">Visível apenas para a equipe no painel.</p>
+
+                <div className="field__meta">
+                  <span>JPG, PNG ou WebP · até 1 MB por imagem.</span>
+                  <span>
+                    {existingImages.length + newImages.length}/{MAX_EVIDENCE_IMAGES}
+                  </span>
+                </div>
+                <p className="field-hint">
+                  As imagens ficam visíveis apenas para a equipe no painel.
+                </p>
+
+                {evidenceError && (
+                  <div className="form-error" role="alert">
+                    <InfoIcon size={16} />
+                    <span>{evidenceError}</span>
+                  </div>
+                )}
               </div>
 
               <div className="field">

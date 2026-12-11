@@ -16,6 +16,7 @@ Aplicação de blacklist comunitária para a WePlay, com **consulta pública por
   - filtros por gravidade e categoria;
   - cadastro em duas etapas: consulta do perfil na WePlay → revisão dos dados → publicação;
   - fallback de preenchimento manual de nome/foto quando a WePlay não retorna o perfil;
+  - anexo de até 3 imagens de evidência (JPG, PNG ou WebP, até 1 MB cada), visíveis apenas no painel;
   - alteração de senha pelo próprio painel, com hash scrypt persistido no MongoDB;
   - edição e remoção de registros;
   - estatísticas (total, alta gravidade, novos em 7 dias).
@@ -229,8 +230,9 @@ O navegador nunca vê a chave AES nem a resposta bruta. A consulta é cacheada p
 - Ao alterar a senha, a sessão atual é encerrada e é necessário entrar novamente.
 - Cookie de sessão assinado com HMAC-SHA256, `httpOnly`, `SameSite=Lax` e `Secure` em produção.
 - Rotas administrativas exigem sessão; o layout `/admin` redireciona para o login.
-- A consulta pública expõe apenas: nickname, avatar, ID, categoria, gravidade, motivo e data. **Notas internas e links de evidência nunca são retornados ao público.**
-- Rate limit: 60 consultas/min por IP no site, 40/min no lookup da WePlay, 8 tentativas de login a cada 10 minutos.
+- A consulta pública expõe apenas: nickname, avatar, ID, categoria, gravidade, motivo e data. **Notas internas e imagens de evidência nunca são retornados ao público.**
+- As imagens ficam na coleção `evidence_images` e só são servidas por rota autenticada; o tipo é validado pelos bytes do arquivo, não apenas pela extensão.
+- Rate limit: 60 consultas/min por IP no site, 40/min no lookup da WePlay, 30 uploads/min, 8 tentativas de login a cada 10 minutos.
 - Recomenda-se preencher o motivo sem dados pessoais sensíveis e manter as evidências apenas no campo interno.
 - O projeto não remove automaticamente registros; a moderação deve revisar e excluir casos indevidos.
 - **Esqueceu a senha alterada?** Apague o documento `{ _id: "admin" }` da coleção `admin_settings` no MongoDB. O login volta a aceitar o valor de `ADMIN_PASSWORD`. No modo demonstração, apague `.data/admin-settings.json`.
@@ -270,6 +272,9 @@ src/
    ├─ auth.js                      # credenciais e sessão
    ├─ admin-auth.js                # login com senha do banco/env
    ├─ admin-settings.js            # hash scrypt da senha
+   ├─ evidence-store.js            # imagens de evidência
+   ├─ evidence-constants.js
+   ├─ image-prep.js                # compressão no navegador
    ├─ validation.js
    ├─ rate-limit.js
    └─ constants.js
@@ -290,8 +295,11 @@ scripts/
 | `GET` | `/api/admin/session` | público | Informa se há sessão válida |
 | `GET` | `/api/admin/entries` | sessão | Lista/busca registros e estatísticas |
 | `POST` | `/api/admin/entries` | sessão | Consulta a WePlay e cria o registro |
-| `PATCH` | `/api/admin/entries/:id` | sessão | Edita motivo/categoria/gravidade/evidência/notas |
-| `DELETE` | `/api/admin/entries/:id` | sessão | Remove o registro |
+| `PATCH` | `/api/admin/entries/:id` | sessão | Edita motivo/categoria/gravidade/imagens/notas |
+| `DELETE` | `/api/admin/entries/:id` | sessão | Remove o registro e suas evidências |
+| `POST` | `/api/admin/evidence` | sessão | Envia até 3 imagens de evidência |
+| `GET` | `/api/admin/evidence/:id` | sessão | Serve uma imagem para o painel |
+| `DELETE` | `/api/admin/evidence/:id` | sessão | Remove uma imagem |
 | `POST` | `/api/admin/password` | sessão | Altera a senha do painel |
 | `POST` | `/api/admin/weplay/player` | sessão | Consulta nome/foto na WePlay |
 
@@ -307,9 +315,11 @@ scripts/
   nickname: "Jogador",
   avatar: "https://...",
   reason: "Descrição pública do ocorrido",
-  category: "cheat",          // cheat | scam | abuse | toxic | other
+  category: "theft",          // theft | scam | abuse | toxic | other
   severity: "critical",       // low | medium | high | critical
-  evidenceUrl: "https://...", // interno
+  evidenceImages: [           // interno; dados ficam em evidence_images
+    { id: "uuid", filename: "print.png", mimeType: "image/png", size: 123456 }
+  ],
   notes: "Contexto interno",  // interno
   createdAt: ISODate,
   updatedAt: ISODate
