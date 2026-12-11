@@ -193,7 +193,7 @@ O navegador nunca vê a chave AES nem a resposta bruta. A consulta é cacheada p
 
 - **ID não encontrado (404):** confira o UID no perfil da WePlay. O formato aceito é `[0-9A-Za-z._-]`, de 6 a 32 caracteres; links de perfil e `@` também são aceitos.
 - **WePlay recusou a consulta (502):** a API pública pode aplicar proteção antiabuso temporária após muitas consultas seguidas. Aguarde alguns minutos e tente novamente.
-- **ID sem perfil de recarga (404/4120020):** a API usada é a do fluxo público de recarga. IDs personalizados ou apelidos (por exemplo, `euzika`) podem não ser reconhecidos por ela. Nesse caso, o painel oferece o botão **Preencher manualmente**; confirme o perfil por outra fonte antes de publicar.
+- **ID sem perfil de recarga (404/4120020):** a API usada é a do fluxo público de recarga. IDs personalizados ou apelidos podem não ser reconhecidos por ela. Nesse caso, o painel oferece o botão **Preencher manualmente**; confirme o perfil por outra fonte antes de publicar.
 - **Timeout/indisponibilidade (502):** a API da WePlay pode ficar instável. Use o fallback manual se precisar cadastrar mesmo assim.
 - **Mudança de chave/endpoint:** sobrescreva com `WEPLAY_AES_KEY`, `WEPLAY_API_URL`, `WEPLAY_COUNTRY_CODE` e `WEPLAY_LANG` nas variáveis de ambiente, sem alterar o código.
 - O padrão é a região Brasil (`api-br`, `BR`, `pt`). Para IDs de outras regiões, ajuste as três variáveis `WEPLAY_*` correspondentes (a WePlay usa hosts regionais como `api-pk`).
