@@ -4,6 +4,8 @@ Aplicação de blacklist comunitária para a WePlay, com **consulta pública por
 
 > Projeto independente. Não afiliado, associado ou endossado pela WePlay.
 
+> **Segurança:** este repositório é público apenas com o código. Nunca faça commit de `.env.local`, `MONGODB_URI`, `ADMIN_PASSWORD`, `AUTH_SECRET` ou tokens. Na Vercel, cadastre esses valores em **Settings → Environment Variables**. A `WEPLAY_AES_KEY` é a chave pública usada pelo próprio site da WePlay, mas também pode ser sobrescrita por variável de ambiente.
+
 ---
 
 ## O que está incluído
@@ -133,7 +135,7 @@ O app cria automaticamente a coleção `blacklist` e os índices:
 ## Deploy na Vercel
 
 1. Envie o projeto para um repositório no GitHub/GitLab/Bitbucket.
-2. Na Vercel, clique em **Add New → Project** e importe o repositório.
+2. Na Vercel, clique em **Add New → Project** e importe o repositório. A Vercel aceita repositórios privados; não é necessário tornar o repositório público para fazer o deploy.
 3. A Vercel detecta Next.js automaticamente. Confirme:
    - Framework Preset: **Next.js**
    - Build Command: **`npm run build`**
