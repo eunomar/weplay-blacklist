@@ -1,4 +1,5 @@
 import { apiError, noStoreJson, readJson, storeErrorResponse } from '@/lib/api';
+import { recordAudit } from '@/lib/audit-store';
 import { getSessionFromRequest } from '@/lib/auth';
 import { getEvidenceImagesMetadata, removeEvidenceImages } from '@/lib/evidence-store';
 import { lookupWeplayPlayer, WeplayError } from '@/lib/weplay';
@@ -13,9 +14,21 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
 const EDITABLE_KEYS = ['reason', 'category', 'severity', 'evidenceUrl', 'notes'];
+const AUDIT_TEXT_LIMIT = 300;
+
+function auditText(value) {
+  return String(value ?? '').slice(0, AUDIT_TEXT_LIMIT);
+}
+
+function addTextChange(changes, key, from, to) {
+  if (String(from ?? '') !== String(to ?? '')) {
+    changes[key] = { from: auditText(from), to: auditText(to) };
+  }
+}
 
 export async function PATCH(request, { params }) {
-  if (!getSessionFromRequest(request)) {
+  const session = getSessionFromRequest(request);
+  if (!session) {
     return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
   }
 
@@ -77,6 +90,44 @@ export async function PATCH(request, { params }) {
       }
     }
 
+    const changes = {};
+    addTextChange(changes, 'reason', entry.reason, updated.reason);
+    addTextChange(changes, 'category', entry.category, updated.category);
+    addTextChange(changes, 'severity', entry.severity, updated.severity);
+    addTextChange(changes, 'notes', entry.notes, updated.notes);
+
+    if (refreshPlayer) {
+      addTextChange(changes, 'nickname', entry.nickname, updated.nickname);
+      addTextChange(changes, 'avatar', entry.avatar, updated.avatar);
+    }
+
+    if (hasEvidenceImages) {
+      const previousIds = (entry.evidenceImages || [])
+        .map((image) => image.id)
+        .sort()
+        .join(',');
+      const currentIds = (updated.evidenceImages || [])
+        .map((image) => image.id)
+        .sort()
+        .join(',');
+
+      if (previousIds !== currentIds) {
+        changes.evidenceImages = {
+          from: (entry.evidenceImages || []).length,
+          to: (updated.evidenceImages || []).length,
+        };
+      }
+    }
+
+    if (Object.keys(changes).length) {
+      await recordAudit({
+        action: 'updated',
+        actor: session.sub || 'admin',
+        entry: updated,
+        changes,
+      });
+    }
+
     return noStoreJson({ entry: updated });
   } catch (error) {
     if (error instanceof WeplayError) {
@@ -87,7 +138,8 @@ export async function PATCH(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-  if (!getSessionFromRequest(request)) {
+  const session = getSessionFromRequest(request);
+  if (!session) {
     return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
   }
 
@@ -107,6 +159,12 @@ export async function DELETE(request, { params }) {
     } catch (cleanupError) {
       console.error('[evidence] falha ao remover imagens do registro:', cleanupError.message);
     }
+
+    await recordAudit({
+      action: 'deleted',
+      actor: session.sub || 'admin',
+      entry,
+    });
 
     return noStoreJson({ ok: true });
   } catch (error) {

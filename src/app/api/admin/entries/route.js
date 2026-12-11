@@ -1,4 +1,5 @@
 import { apiError, noStoreJson, readJson, storeErrorResponse } from '@/lib/api';
+import { recordAudit } from '@/lib/audit-store';
 import { getSessionFromRequest } from '@/lib/auth';
 import { CATEGORY_VALUES, SEVERITY_VALUES } from '@/lib/constants';
 import { getEvidenceImagesMetadata } from '@/lib/evidence-store';
@@ -57,7 +58,8 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  if (!getSessionFromRequest(request)) {
+  const session = getSessionFromRequest(request);
+  if (!session) {
     return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
   }
 
@@ -107,6 +109,12 @@ export async function POST(request) {
       avatar: player.avatar,
       evidenceImages,
       ...fields.value,
+    });
+
+    await recordAudit({
+      action: 'created',
+      actor: session.sub || 'admin',
+      entry,
     });
 
     return noStoreJson({ entry }, 201);

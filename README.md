@@ -18,6 +18,8 @@ Aplicação de blacklist comunitária para a WePlay, com **consulta pública por
   - fallback de preenchimento manual de nome/foto quando a WePlay não retorna o perfil;
   - anexo de até 3 imagens de evidência (JPG, PNG ou WebP, até 1 MB cada), visíveis apenas no painel;
   - alteração de senha pelo próprio painel, com hash scrypt persistido no MongoDB;
+  - menu lateral responsivo (desktop e mobile) com acesso a todas as áreas;
+  - logs de auditoria de inclusões, alterações e exclusões;
   - edição e remoção de registros;
   - estatísticas (total, alta gravidade, novos em 7 dias).
 - **Integração server-side com a WePlay** via AES-128-CBC, com cache de 10 minutos. A chave nunca chega ao navegador.
@@ -237,6 +239,16 @@ O navegador nunca vê a chave AES nem a resposta bruta. A consulta é cacheada p
 - O projeto não remove automaticamente registros; a moderação deve revisar e excluir casos indevidos.
 - **Esqueceu a senha alterada?** Apague o documento `{ _id: "admin" }` da coleção `admin_settings` no MongoDB. O login volta a aceitar o valor de `ADMIN_PASSWORD`. No modo demonstração, apague `.data/admin-settings.json`.
 
+### Logs de auditoria
+
+O item **Logs** do menu lateral registra:
+
+- ID incluído na blacklist;
+- ID alterado (com os campos modificados);
+- ID removido.
+
+Cada log guarda o jogador, o código do caso, o administrador responsável, a data/hora e os campos alterados. Os registros ficam na coleção `audit_logs` (ou em `.data/audit-logs.json` no modo demonstração) e só podem ser vistos por quem tem sessão administrativa.
+
 ---
 
 ## Estrutura do projeto
@@ -272,6 +284,7 @@ src/
    ├─ auth.js                      # credenciais e sessão
    ├─ admin-auth.js                # login com senha do banco/env
    ├─ admin-settings.js            # hash scrypt da senha
+   ├─ audit-store.js               # logs de auditoria
    ├─ evidence-store.js            # imagens de evidência
    ├─ evidence-constants.js
    ├─ image-prep.js                # compressão no navegador
@@ -301,6 +314,7 @@ scripts/
 | `GET` | `/api/admin/evidence/:id` | sessão | Serve uma imagem para o painel |
 | `DELETE` | `/api/admin/evidence/:id` | sessão | Remove uma imagem |
 | `POST` | `/api/admin/password` | sessão | Altera a senha do painel |
+| `GET` | `/api/admin/logs` | sessão | Lista o histórico de auditoria |
 | `POST` | `/api/admin/weplay/player` | sessão | Consulta nome/foto na WePlay |
 
 ---

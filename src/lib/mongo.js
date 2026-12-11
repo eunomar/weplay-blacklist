@@ -72,5 +72,18 @@ export async function getCollection(name = 'blacklist') {
     await globalCache.__wpMongoIndexes;
   }
 
+  if (name === 'audit_logs') {
+    if (!globalCache.__wpAuditIndexes) {
+      globalCache.__wpAuditIndexes = collection
+        .createIndexes([{ key: { createdAt: -1 }, name: 'recent_audit_logs' }])
+        .catch((error) => {
+          globalCache.__wpAuditIndexes = null;
+          console.error('[mongo] não foi possível criar índice de auditoria:', error.message);
+        });
+    }
+
+    await globalCache.__wpAuditIndexes;
+  }
+
   return collection;
 }

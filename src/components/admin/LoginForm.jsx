@@ -174,10 +174,6 @@ export default function LoginForm() {
           </div>
         </div>
 
-        <p className="login-help">
-          Acesso exclusivo da equipe de moderação. Se você perdeu o acesso, atualize{' '}
-          <code>ADMIN_USER</code> e <code>ADMIN_PASSWORD</code> no ambiente e reinicie o servidor.
-        </p>
       </main>
     </div>
   );

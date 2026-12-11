@@ -271,11 +271,6 @@ export default function PublicHome({ recent = [], stats = {}, demoMode = false, 
               </button>
             </form>
 
-            <p className="search-hint">
-              O ID fica no seu perfil da WePlay, abaixo do nickname. Também aceita links de
-              perfil e o prefixo @.
-            </p>
-
             <div className="hero__meta">
               <span>
                 <strong>{numberFormatter.format(stats.total || 0)}</strong> registros ativos

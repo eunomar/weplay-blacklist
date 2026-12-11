@@ -13,9 +13,11 @@ import {
   CheckCircleIcon,
   DatabaseIcon,
   ExternalLinkIcon,
+  HistoryIcon,
   InfoIcon,
   KeyIcon,
   LogoutIcon,
+  MenuIcon,
   PencilIcon,
   PlusIcon,
   RefreshIcon,
@@ -26,7 +28,7 @@ import {
   XIcon,
 } from '@/components/icons';
 import { CATEGORIES, SEVERITIES, categoryLabel, severityLabel } from '@/lib/constants';
-import { formatDate, timeAgo, truncate } from '@/lib/format';
+import { formatDate, formatDateTime, timeAgo, truncate } from '@/lib/format';
 
 const numberFormatter = new Intl.NumberFormat('pt-BR');
 
@@ -42,6 +44,218 @@ function StatCard({ label, value, hint, tone = 'red', icon: Icon }) {
       <strong>{numberFormatter.format(value || 0)}</strong>
       <p>{hint}</p>
     </article>
+  );
+}
+
+const AUDIT_ACTIONS = {
+  created: { label: 'ID adicionado', icon: PlusIcon },
+  updated: { label: 'ID atualizado', icon: PencilIcon },
+  deleted: { label: 'ID removido', icon: TrashIcon },
+};
+
+const CHANGE_LABELS = {
+  reason: 'Motivo',
+  category: 'Categoria',
+  severity: 'Gravidade',
+  notes: 'Notas internas',
+  evidenceImages: 'Imagens',
+  nickname: 'Nickname',
+  avatar: 'Foto',
+};
+
+function formatAuditValue(key, value) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (key === 'category') return categoryLabel(value);
+  if (key === 'severity') return severityLabel(value);
+  if (key === 'evidenceImages') return `${value} imagem(ns)`;
+  if (key === 'avatar') return value ? 'Atualizada' : 'Removida';
+  return String(value);
+}
+
+function LogChanges({ changes }) {
+  const entries = Object.entries(changes || {}).filter(([key]) => CHANGE_LABELS[key]);
+
+  if (!entries.length) return null;
+
+  return (
+    <div className="log-changes">
+      {entries.map(([key, value]) => {
+        const hasRange = value && typeof value === 'object' && ('from' in value || 'to' in value);
+        const text = hasRange
+          ? `${formatAuditValue(key, value.from)} → ${formatAuditValue(key, value.to)}`
+          : formatAuditValue(key, value);
+
+        return (
+          <span className="log-change" key={key}>
+            <strong>{CHANGE_LABELS[key]}:</strong> {text}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function LogsPanel({
+  logs,
+  loading,
+  error,
+  query,
+  onQueryChange,
+  action,
+  onActionChange,
+  onRefresh,
+}) {
+  const search = query.trim().toLowerCase();
+  const filtered = logs.filter((log) => {
+    if (action && log.action !== action) return false;
+    if (!search) return true;
+
+    return [log.playerId, log.nickname, log.caseCode, log.actor, log.action].some((value) =>
+      String(value ?? '').toLowerCase().includes(search)
+    );
+  });
+
+  return (
+    <>
+      <div className="admin-heading">
+        <div>
+          <span className="micro-label">Auditoria</span>
+          <h1>Logs</h1>
+          <p>Histórico de inclusões, alterações e exclusões da blacklist.</p>
+        </div>
+        <div className="admin-heading__date" suppressHydrationWarning>
+          <HistoryIcon size={15} />
+          {new Intl.DateTimeFormat('pt-BR', {
+            weekday: 'long',
+            day: '2-digit',
+            month: 'long',
+          }).format(new Date())}
+        </div>
+      </div>
+
+      <section className="admin-panel logs-panel">
+        <div className="admin-panel__toolbar">
+          <div className="search-field">
+            <SearchIcon size={17} />
+            <input
+              type="search"
+              placeholder="Buscar por ID, nickname, caso ou administrador…"
+              value={query}
+              onChange={(event) => onQueryChange(event.target.value)}
+              aria-label="Buscar logs"
+            />
+            {query && (
+              <button
+                type="button"
+                className="search-field__clear"
+                onClick={() => onQueryChange('')}
+                aria-label="Limpar busca dos logs"
+              >
+                <XIcon size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="admin-filters">
+            <select
+              className="select"
+              value={action}
+              onChange={(event) => onActionChange(event.target.value)}
+              aria-label="Filtrar logs por ação"
+            >
+              <option value="">Todas as ações</option>
+              <option value="created">Inclusões</option>
+              <option value="updated">Alterações</option>
+              <option value="deleted">Exclusões</option>
+            </select>
+
+            <button type="button" className="btn btn--ghost btn--sm" onClick={onRefresh} disabled={loading}>
+              {loading ? <SpinnerIcon size={15} /> : <RefreshIcon size={15} />}
+              Atualizar
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="inline-error" role="alert">
+            <InfoIcon size={18} />
+            <span>{error}</span>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={onRefresh}>
+              Tentar novamente
+            </button>
+          </div>
+        )}
+
+        {loading && logs.length === 0 ? (
+          <div className="logs-loading">
+            <SpinnerIcon size={20} />
+            Carregando logs…
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="table-empty">
+            <span className="table-empty__icon">
+              <HistoryIcon size={28} />
+            </span>
+            <h3>{logs.length ? 'Nenhum log para esse filtro' : 'Nenhuma alteração registrada'}</h3>
+            <p>
+              {logs.length
+                ? 'Ajuste a busca ou selecione outra ação.'
+                : 'Inclusões, alterações e exclusões aparecerão aqui automaticamente.'}
+            </p>
+          </div>
+        ) : (
+          <div className="logs-list">
+            {filtered.map((log) => {
+              const meta = AUDIT_ACTIONS[log.action] || AUDIT_ACTIONS.updated;
+              const Icon = meta.icon;
+
+              return (
+                <article className={`log-item log-item--${log.action}`} key={log.id}>
+                  <span className="log-item__icon">
+                    <Icon size={16} />
+                  </span>
+
+                  <div className="log-item__body">
+                    <div className="log-item__top">
+                      <span className={`log-badge log-badge--${log.action}`}>{meta.label}</span>
+                      <span className="log-item__time" title={formatDateTime(log.createdAt)}>
+                        {timeAgo(log.createdAt)} · {formatDateTime(log.createdAt)}
+                      </span>
+                    </div>
+
+                    <div className="log-item__player">
+                      <strong>{log.nickname || '—'}</strong>
+                      <span className="mono">ID {log.playerId || '—'}</span>
+                      {log.caseCode && <span className="case-code">{log.caseCode}</span>}
+                    </div>
+
+                    {log.action === 'created' && (
+                      <p className="log-item__summary">Registro incluído na blacklist.</p>
+                    )}
+                    {log.action === 'deleted' && (
+                      <p className="log-item__summary">Registro removido da blacklist.</p>
+                    )}
+                    <LogChanges changes={log.changes} />
+
+                    <span className="log-item__actor">por {log.actor}</span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="admin-panel__foot">
+          <span>
+            Exibindo <strong>{filtered.length}</strong> de <strong>{logs.length}</strong> log(s)
+          </span>
+          <span className="admin-panel__sync">
+            <HistoryIcon size={13} />
+            Auditoria persistente
+          </span>
+        </div>
+      </section>
+    </>
   );
 }
 
@@ -65,7 +279,35 @@ export default function AdminDashboard({ userName = 'admin' }) {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
+  const [activeView, setActiveView] = useState('blacklist');
+  const [activeNav, setActiveNav] = useState('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [logs, setLogs] = useState([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState('');
+  const [logQuery, setLogQuery] = useState('');
+  const [logAction, setLogAction] = useState('');
+
   const filtersActive = Boolean(query || severity || category);
+
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    function onKeyDown(event) {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [sidebarOpen]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 320);
@@ -122,6 +364,61 @@ export default function AdminDashboard({ userName = 'admin' }) {
     fetchEntries();
   }, [fetchEntries]);
 
+  const fetchLogs = useCallback(async () => {
+    setLogsLoading(true);
+    setLogsError('');
+
+    try {
+      const response = await fetch('/api/admin/logs?limit=200', { cache: 'no-store' });
+
+      if (response.status === 401) {
+        window.location.href = '/admin/login';
+        return;
+      }
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || 'Não foi possível carregar os logs.');
+      }
+
+      setLogs(data.logs || []);
+    } catch (error) {
+      setLogsError(error.message || 'Falha de conexão com o servidor.');
+    } finally {
+      setLogsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeView === 'logs') fetchLogs();
+  }, [activeView, fetchLogs]);
+
+  function showBlacklist(nav, scrollToPanel = false) {
+    setActiveView('blacklist');
+    setActiveNav(nav);
+    setSidebarOpen(false);
+
+    window.setTimeout(() => {
+      if (scrollToPanel) {
+        document.getElementById('blacklist-panel')?.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }, 60);
+  }
+
+  function showLogs() {
+    setActiveView('logs');
+    setActiveNav('logs');
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function openCreate() {
+    setSidebarOpen(false);
+    setDrawer({ mode: 'create' });
+  }
+
   function clearFilters() {
     setQuery('');
     setDebouncedQuery('');
@@ -147,6 +444,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
     }
 
     fetchEntries({ silent: true });
+    if (activeView === 'logs') fetchLogs();
   }
 
   async function handleLogout() {
@@ -186,7 +484,16 @@ export default function AdminDashboard({ userName = 'admin' }) {
 
   return (
     <div className="admin-shell">
-      <aside className="admin-sidebar">
+      <aside className={`admin-sidebar ${sidebarOpen ? 'is-open' : ''}`}>
+        <button
+          type="button"
+          className="admin-sidebar__close"
+          onClick={() => setSidebarOpen(false)}
+          aria-label="Fechar menu"
+        >
+          <XIcon size={18} />
+        </button>
+
         <div className="admin-sidebar__brand">
           <Brand />
         </div>
@@ -196,27 +503,35 @@ export default function AdminDashboard({ userName = 'admin' }) {
           <nav className="admin-nav" aria-label="Navegação do painel">
             <button
               type="button"
-              className="admin-nav__item is-active"
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              className={`admin-nav__item ${
+                activeView === 'blacklist' && activeNav === 'overview' ? 'is-active' : ''
+              }`}
+              onClick={() => showBlacklist('overview')}
             >
               <ShieldIcon size={18} />
               Visão geral
             </button>
             <button
               type="button"
-              className="admin-nav__item"
-              onClick={() => {
-                document.getElementById('blacklist-panel')?.scrollIntoView({ behavior: 'smooth' });
-              }}
+              className={`admin-nav__item ${
+                activeView === 'blacklist' && activeNav === 'blacklist' ? 'is-active' : ''
+              }`}
+              onClick={() => showBlacklist('blacklist', true)}
             >
               <SearchIcon size={18} />
               Blacklist
             </button>
             <button
               type="button"
-              className="admin-nav__item"
-              onClick={() => setDrawer({ mode: 'create' })}
+              className={`admin-nav__item ${
+                activeView === 'logs' ? 'is-active' : ''
+              }`}
+              onClick={showLogs}
             >
+              <HistoryIcon size={18} />
+              Logs
+            </button>
+            <button type="button" className="admin-nav__item" onClick={openCreate}>
               <PlusIcon size={18} />
               Nova entrada
             </button>
@@ -237,7 +552,10 @@ export default function AdminDashboard({ userName = 'admin' }) {
           <button
             type="button"
             className="admin-nav__item"
-            onClick={() => setPasswordOpen(true)}
+            onClick={() => {
+              setSidebarOpen(false);
+              setPasswordOpen(true);
+            }}
           >
             <KeyIcon size={18} />
             Alterar senha
@@ -260,15 +578,33 @@ export default function AdminDashboard({ userName = 'admin' }) {
         </div>
       </aside>
 
+      {sidebarOpen && (
+        <div
+          className="admin-sidebar-overlay"
+          role="presentation"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
       <div className="admin-main">
         <header className="admin-topbar">
-          <div className="admin-topbar__brand">
-            <Brand compact />
-          </div>
-          <div className="admin-topbar__title">
-            <span className="admin-topbar__crumb">Painel</span>
-            <span className="admin-topbar__sep">/</span>
-            <strong>Blacklist</strong>
+          <div className="admin-topbar__left">
+            <button
+              type="button"
+              className="icon-btn admin-topbar__menu"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Abrir menu"
+            >
+              <MenuIcon size={18} />
+            </button>
+            <div className="admin-topbar__brand">
+              <Brand compact />
+            </div>
+            <div className="admin-topbar__title">
+              <span className="admin-topbar__crumb">Painel</span>
+              <span className="admin-topbar__sep">/</span>
+              <strong>{activeView === 'logs' ? 'Logs' : 'Blacklist'}</strong>
+            </div>
           </div>
           <div className="admin-topbar__actions">
             <span className="admin-online">
@@ -279,29 +615,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
               Ver site
               <ExternalLinkIcon size={15} />
             </a>
-            <button
-              type="button"
-              className="icon-btn admin-mobile-only"
-              onClick={() => setPasswordOpen(true)}
-              aria-label="Alterar senha"
-              title="Alterar senha"
-            >
-              <KeyIcon size={16} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn admin-mobile-only"
-              onClick={handleLogout}
-              aria-label="Sair do painel"
-              title="Sair do painel"
-            >
-              <LogoutIcon size={16} />
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              onClick={() => setDrawer({ mode: 'create' })}
-            >
+            <button type="button" className="btn btn--primary btn--sm" onClick={openCreate}>
               <PlusIcon size={16} />
               Adicionar ID
             </button>
@@ -322,6 +636,19 @@ export default function AdminDashboard({ userName = 'admin' }) {
             </div>
           )}
 
+          {activeView === 'logs' ? (
+            <LogsPanel
+              logs={logs}
+              loading={logsLoading}
+              error={logsError}
+              query={logQuery}
+              onQueryChange={setLogQuery}
+              action={logAction}
+              onActionChange={setLogAction}
+              onRefresh={fetchLogs}
+            />
+          ) : (
+            <>
           <div className="admin-heading">
             <div>
               <span className="micro-label">Moderação</span>
@@ -613,6 +940,8 @@ export default function AdminDashboard({ userName = 'admin' }) {
               </span>
             </div>
           </section>
+            </>
+          )}
         </main>
       </div>
 
