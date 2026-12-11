@@ -833,10 +833,10 @@ code {
 }
 
 .hero h1 {
-  max-width: 1040px;
+  max-width: 1120px;
   margin: 26px 0 0;
   font-family: var(--font-display);
-  font-size: clamp(42px, 6.2vw, 76px);
+  font-size: clamp(42px, 5.9vw, 72px);
   font-weight: 800;
   letter-spacing: -0.048em;
   line-height: 1.02;
