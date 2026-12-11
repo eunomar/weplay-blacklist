@@ -20,6 +20,7 @@ Aplicação de blacklist comunitária para a WePlay, com **consulta pública por
   - alteração de senha pelo próprio painel, com hash scrypt persistido no MongoDB;
   - menu lateral responsivo (desktop e mobile) com acesso a todas as áreas;
   - logs de auditoria de inclusões, alterações e exclusões;
+  - botão de detalhes com motivo do banimento, notas internas e imagens de evidência;
   - edição e remoção de registros;
   - estatísticas (total, alta gravidade, novos em 7 dias).
 - **Integração server-side com a WePlay** via AES-128-CBC, com cache de 10 minutos. A chave nunca chega ao navegador.

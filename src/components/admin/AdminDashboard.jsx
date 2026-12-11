@@ -6,6 +6,7 @@ import Avatar from '@/components/Avatar';
 import Brand from '@/components/Brand';
 import ChangePasswordDialog from '@/components/admin/ChangePasswordDialog';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import EntryDetailsDialog from '@/components/admin/EntryDetailsDialog';
 import EntryDrawer from '@/components/admin/EntryDrawer';
 import {
   AlertTriangleIcon,
@@ -13,6 +14,7 @@ import {
   CheckCircleIcon,
   DatabaseIcon,
   ExternalLinkIcon,
+  EyeIcon,
   HistoryIcon,
   InfoIcon,
   KeyIcon,
@@ -275,6 +277,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
 
   const [drawer, setDrawer] = useState(null);
   const [confirmEntry, setConfirmEntry] = useState(null);
+  const [detailsEntry, setDetailsEntry] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -823,6 +826,14 @@ export default function AdminDashboard({ userName = 'admin' }) {
                             <div className="row-actions">
                               <button
                                 type="button"
+                                title="Ver detalhes"
+                                aria-label={`Ver detalhes de ${entry.nickname}`}
+                                onClick={() => setDetailsEntry(entry)}
+                              >
+                                <EyeIcon size={16} />
+                              </button>
+                              <button
+                                type="button"
                                 title="Editar registro"
                                 aria-label={`Editar ${entry.nickname}`}
                                 onClick={() => setDrawer({ mode: 'edit', entry })}
@@ -878,6 +889,14 @@ export default function AdminDashboard({ userName = 'admin' }) {
                     <div className="entry-card__foot">
                       <span className="case-code">{entry.caseCode}</span>
                       <div className="row-actions">
+                        <button
+                          type="button"
+                          title="Ver detalhes"
+                          aria-label={`Ver detalhes de ${entry.nickname}`}
+                          onClick={() => setDetailsEntry(entry)}
+                        >
+                          <EyeIcon size={16} />
+                        </button>
                         <button
                           type="button"
                           title="Editar registro"
@@ -960,6 +979,13 @@ export default function AdminDashboard({ userName = 'admin' }) {
           loading={deleting}
           onCancel={() => !deleting && setConfirmEntry(null)}
           onConfirm={handleDelete}
+        />
+      )}
+
+      {detailsEntry && (
+        <EntryDetailsDialog
+          entry={detailsEntry}
+          onClose={() => setDetailsEntry(null)}
         />
       )}
 
