@@ -1,0 +1,316 @@
+# WePlay Blacklist
+
+Aplicação de blacklist comunitária para a WePlay, com **consulta pública por ID** e **painel administrativo** para cadastrar, editar e remover registros. O nome e a foto do jogador são puxados automaticamente do perfil público da WePlay no momento do cadastro, com fallback manual quando a API não reconhece o ID.
+
+> Projeto independente. Não afiliado, associado ou endossado pela WePlay.
+
+---
+
+## O que está incluído
+
+- **Site público** (`/`) com busca por ID, resultado detalhado e lista dos últimos registros.
+- **Painel administrativo** (`/admin`) protegido por usuário e senha, com:
+  - busca por ID, nickname, motivo ou código do caso;
+  - filtros por gravidade e categoria;
+  - cadastro em duas etapas: consulta do perfil na WePlay → revisão dos dados → publicação;
+  - fallback de preenchimento manual de nome/foto quando a WePlay não retorna o perfil;
+  - edição e remoção de registros;
+  - estatísticas (total, alta gravidade, novos em 7 dias).
+- **Integração server-side com a WePlay** via AES-128-CBC, com cache de 10 minutos. A chave nunca chega ao navegador.
+- **MongoDB** como banco de dados em produção, com índices e validação de duplicidade.
+- **Modo demonstração local** automático quando `MONGODB_URI` não está configurada: os dados ficam em `.data/blacklist.json` e quatro registros fictícios são criados para você visualizar o layout.
+- Sessão administrativa assinada (HMAC), cookie `httpOnly`, `SameSite=Lax` e expiração de 8 horas.
+- Rate limit básico nas rotas públicas e de login.
+- Layout responsivo (desktop e mobile).
+
+---
+
+## Stack
+
+| Camada | Tecnologia |
+| --- | --- |
+| Framework | Next.js 15 (App Router) + React 19 |
+| Banco | MongoDB (driver oficial `mongodb`) |
+| Estilo | CSS próprio, sem framework de UI |
+| Auth | Usuário + senha + cookie assinado com HMAC-SHA256 |
+| Deploy | Vercel (funções Node.js) |
+
+---
+
+## Rodando localmente
+
+Requisitos: **Node.js 20.9+** (recomendado Node 22) e npm.
+
+```bash
+npm install
+```
+
+O projeto já vem com um `.env.local` de desenvolvimento. Se ele não existir:
+
+```bash
+# Windows PowerShell
+Copy-Item .env.example .env.local
+
+# macOS/Linux
+cp .env.example .env.local
+```
+
+Para subir em modo demonstração, deixe `MONGODB_URI` vazio:
+
+```env
+MONGODB_URI=
+ADMIN_USER=admin
+ADMIN_PASSWORD=weplay2026
+AUTH_SECRET=uma-string-aleatoria-longa
+WEPLAY_AES_KEY=dvrugkq9amu7wj0s
+WEPLAY_COUNTRY_CODE=BR
+WEPLAY_LANG=pt
+```
+
+Inicie o servidor:
+
+```bash
+npm run dev
+```
+
+Acesse:
+
+- Site: **http://localhost:3000**
+- Painel: **http://localhost:3000/admin**
+- Usuário local padrão: **`admin`**
+- Senha local padrão: **`weplay2026`**
+
+> Troque o usuário, a senha e o `AUTH_SECRET` antes de publicar. O `AUTH_SECRET` pode ser gerado com:
+>
+> ```bash
+> node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+> ```
+
+### Modo demonstração x MongoDB
+
+| `MONGODB_URI` | Comportamento |
+| --- | --- |
+| vazio, em desenvolvimento | Usa `.data/blacklist.json`, cria 4 registros fictícios e mostra o aviso “Modo demonstração local”. |
+| preenchida | Usa o MongoDB de verdade; o aviso desaparece e o painel passa a persistir no Atlas/local. |
+| vazia, em produção | O site sobe, mas as consultas retornam erro de banco não configurado. **Configure a URI antes do deploy.** |
+
+A pasta `.data/`, o `.env.local`, `node_modules` e `.next` estão no `.gitignore`.
+
+---
+
+## Configurando o MongoDB Atlas
+
+> **Importante:** a “Model API Key” do MongoDB AI (`al-...`) **não é** uma connection string e não conecta ao banco. Para o app, você precisa de uma URI `mongodb+srv://...` criada no Atlas. Se essa chave foi compartilhada em algum lugar público, revogue-a no painel do MongoDB.
+
+1. Crie uma conta e um cluster gratuito no [MongoDB Atlas](https://www.mongodb.com/cloud/atlas).
+2. Em **Database Access**, crie um usuário de banco com senha forte (ex.: `weplay_app`).
+3. Em **Network Access**, libere o IP:
+   - para testes locais: seu IP atual;
+   - para a Vercel: `0.0.0.0/0` (a Vercel não fornece IP de saída fixo no plano gratuito) ou um Private Endpoint em planos maiores.
+4. Clique em **Connect → Drivers** e copie a connection string:
+
+   ```text
+   mongodb+srv://weplay_app:SUA_SENHA@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
+   ```
+
+5. No `.env.local`:
+
+   ```env
+   MONGODB_URI=mongodb+srv://weplay_app:SUA_SENHA@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
+   MONGODB_DB=weplay_blacklist
+   ```
+
+6. Reinicie o `npm run dev`. O painel deixará de mostrar o aviso de demonstração.
+
+O app cria automaticamente a coleção `blacklist` e os índices:
+
+- `idKey` (único) — impede duplicidade;
+- `createdAt` — ordenação dos últimos casos;
+- `severity` — filtros.
+
+---
+
+## Deploy na Vercel
+
+1. Envie o projeto para um repositório no GitHub/GitLab/Bitbucket.
+2. Na Vercel, clique em **Add New → Project** e importe o repositório.
+3. A Vercel detecta Next.js automaticamente. Confirme:
+   - Framework Preset: **Next.js**
+   - Build Command: **`npm run build`**
+   - Output Directory: **`.next`** (padrão)
+   - Node.js Version: **22.x**
+4. Em **Settings → Environment Variables**, cadastre para **Production** e **Preview**:
+
+   | Variável | Valor |
+   | --- | --- |
+   | `MONGODB_URI` | connection string do Atlas |
+   | `MONGODB_DB` | `weplay_blacklist` |
+   | `ADMIN_USER` | usuário do painel (ex.: `admin` ou seu apelido) |
+   | `ADMIN_PASSWORD` | uma senha forte e diferente da local |
+   | `AUTH_SECRET` | string aleatória de 32+ bytes em hex |
+   | `WEPLAY_AES_KEY` | `dvrugkq9amu7wj0s` (ou a chave atual da WePlay) |
+   | `WEPLAY_COUNTRY_CODE` | `BR` (opcional; ajuste para a região do público) |
+   | `WEPLAY_LANG` | `pt` (opcional) |
+
+5. Faça o deploy.
+6. Teste:
+   - `https://SEU-DOMINIO.vercel.app/`
+   - `https://SEU-DOMINIO.vercel.app/admin`
+   - `https://SEU-DOMINIO.vercel.app/api/public/check?id=SEU_ID_DE_TESTE`
+
+### Observações de produção
+
+- **Não** suba o `.env.local` para o repositório.
+- O MongoDB Atlas precisa aceitar a conexão da Vercel (Network Access).
+- As rotas de consulta à WePlay declaram `maxDuration = 30` para acomodar a latência do upstream.
+- O modo demonstração grava arquivos; em produção a Vercel é somente leitura. Sempre configure `MONGODB_URI` na Vercel.
+- Rate limit e cache são em memória, por instância. Para tráfego alto, troque por Redis/Upstash futuramente.
+
+---
+
+## Como a integração com a WePlay funciona
+
+O painel chama apenas a rota interna:
+
+```text
+POST /api/admin/weplay/player
+Body: { "id": "123456789", "fresh": false }
+```
+
+Essa rota é protegida por sessão, valida o ID e chama `src/lib/weplay.js`, que:
+
+1. criptografa o formulário com **AES-128-CBC**;
+2. envia para `https://api-br.weplayapp.com/web_user/get_recharge_info` com os headers públicos da WePlay e o formulário `wdid + country_code + lang` (padrão: `BR`/`pt`);
+3. descriptografa a resposta (suporta `result` direto, gzip e deflate em hex);
+4. normaliza `nickname` e `head_img_url`;
+5. devolve ao painel somente `playerId`, `nickname` e `avatar`.
+
+O navegador nunca vê a chave AES nem a resposta bruta. A consulta é cacheada por 10 minutos, inclusive para “não encontrado”.
+
+### Limitações e erros comuns
+
+- **ID não encontrado (404):** confira o UID no perfil da WePlay. O formato aceito é `[0-9A-Za-z._-]`, de 6 a 32 caracteres; links de perfil e `@` também são aceitos.
+- **WePlay recusou a consulta (502):** a API pública pode aplicar proteção antiabuso temporária após muitas consultas seguidas. Aguarde alguns minutos e tente novamente.
+- **ID sem perfil de recarga (404/4120020):** a API usada é a do fluxo público de recarga. IDs personalizados ou apelidos (por exemplo, `euzika`) podem não ser reconhecidos por ela. Nesse caso, o painel oferece o botão **Preencher manualmente**; confirme o perfil por outra fonte antes de publicar.
+- **Timeout/indisponibilidade (502):** a API da WePlay pode ficar instável. Use o fallback manual se precisar cadastrar mesmo assim.
+- **Mudança de chave/endpoint:** sobrescreva com `WEPLAY_AES_KEY`, `WEPLAY_API_URL`, `WEPLAY_COUNTRY_CODE` e `WEPLAY_LANG` nas variáveis de ambiente, sem alterar o código.
+- O padrão é a região Brasil (`api-br`, `BR`, `pt`). Para IDs de outras regiões, ajuste as três variáveis `WEPLAY_*` correspondentes (a WePlay usa hosts regionais como `api-pk`).
+- A API usada é a mesma do fluxo público de recarga da WePlay e pode mudar sem aviso. O projeto mantém a integração isolada em `src/lib/weplay.js` para facilitar manutenção.
+
+---
+
+## Segurança e privacidade
+
+- Usuário e senha do painel comparados com `timingSafeEqual` (hash SHA-256).
+- Cookie de sessão assinado com HMAC-SHA256, `httpOnly`, `SameSite=Lax` e `Secure` em produção.
+- Rotas administrativas exigem sessão; o layout `/admin` redireciona para o login.
+- A consulta pública expõe apenas: nickname, avatar, ID, categoria, gravidade, motivo e data. **Notas internas e links de evidência nunca são retornados ao público.**
+- Rate limit: 60 consultas/min por IP no site, 40/min no lookup da WePlay, 8 tentativas de login a cada 10 minutos.
+- Recomenda-se preencher o motivo sem dados pessoais sensíveis e manter as evidências apenas no campo interno.
+- O projeto não remove automaticamente registros; a moderação deve revisar e excluir casos indevidos.
+
+---
+
+## Estrutura do projeto
+
+```text
+src/
+├─ app/
+│  ├─ page.js                      # site público
+│  ├─ admin/
+│  │  ├─ login/page.js             # login do painel
+│  │  └─ (painel)/
+│  │     ├─ layout.js              # proteção de sessão
+│  │     └─ page.js                # dashboard
+│  ├─ api/
+│  │  ├─ public/check/route.js     # consulta pública
+│  │  ├─ public/recent/route.js    # últimos registros
+│  │  └─ admin/...                 # login, entries, WePlay lookup
+│  └─ globals.css
+├─ components/
+│  ├─ PublicHome.jsx
+│  ├─ Avatar.jsx
+│  ├─ Brand.jsx
+│  ├─ icons.jsx
+│  └─ admin/
+│     ├─ AdminDashboard.jsx
+│     ├─ EntryDrawer.jsx
+│     ├─ ConfirmDialog.jsx
+│     └─ LoginForm.jsx
+└─ lib/
+   ├─ weplay.js                    # AES + consulta do perfil
+   ├─ store.js                     # repositório Mongo/demo
+   ├─ mongo.js                     # conexão e índices
+   ├─ auth.js                      # credenciais e sessão
+   ├─ validation.js
+   ├─ rate-limit.js
+   └─ constants.js
+```
+
+---
+
+## Rotas de API
+
+| Método | Rota | Acesso | Função |
+| --- | --- | --- | --- |
+| `GET` | `/api/public/check?id=` | público | Consulta um ID na blacklist |
+| `GET` | `/api/public/recent` | público | Últimos registros + estatísticas |
+| `POST` | `/api/admin/login` | público | Valida usuário/senha e cria a sessão |
+| `POST` | `/api/admin/logout` | sessão | Encerra a sessão |
+| `GET` | `/api/admin/session` | público | Informa se há sessão válida |
+| `GET` | `/api/admin/entries` | sessão | Lista/busca registros e estatísticas |
+| `POST` | `/api/admin/entries` | sessão | Consulta a WePlay e cria o registro |
+| `PATCH` | `/api/admin/entries/:id` | sessão | Edita motivo/categoria/gravidade/evidência/notas |
+| `DELETE` | `/api/admin/entries/:id` | sessão | Remove o registro |
+| `POST` | `/api/admin/weplay/player` | sessão | Consulta nome/foto na WePlay |
+
+---
+
+## Modelo de dados
+
+```js
+{
+  caseCode: "WP-AB12CD",     // código público do caso
+  playerId: "123456789",      // ID original
+  idKey: "123456789",         // minúsculo, único
+  nickname: "Jogador",
+  avatar: "https://...",
+  reason: "Descrição pública do ocorrido",
+  category: "cheat",          // cheat | scam | abuse | toxic | other
+  severity: "critical",       // low | medium | high | critical
+  evidenceUrl: "https://...", // interno
+  notes: "Contexto interno",  // interno
+  createdAt: ISODate,
+  updatedAt: ISODate
+}
+```
+
+---
+
+## Scripts
+
+| Comando | Descrição |
+| --- | --- |
+| `npm run dev` | Servidor local em `http://localhost:3000` |
+| `npm run build` | Build de produção |
+| `npm start` | Sobe o build de produção |
+
+---
+
+## Checklist antes de publicar
+
+- [ ] `MONGODB_URI` configurada na Vercel e no Atlas.
+- [ ] `ADMIN_USER` definido.
+- [ ] `ADMIN_PASSWORD` forte e exclusiva.
+- [ ] `AUTH_SECRET` gerado aleatoriamente.
+- [ ] Network Access do Atlas liberado para a Vercel.
+- [ ] Testar login, cadastro, consulta e exclusão em produção.
+- [ ] Revisar os registros de demonstração (eles não existem no MongoDB novo).
+- [ ] Configurar um backup/export do Atlas, se necessário.
+- [ ] Revogar a Model API Key do MongoDB AI que foi compartilhada, se aplicável.
+
+---
+
+## Aviso
+
+A blacklist é uma ferramenta comunitária. Um registro não substitui denúncia oficial, análise de evidências ou decisão da WePlay. Use com responsabilidade e mantenha os dados estritamente necessários para a moderação.
