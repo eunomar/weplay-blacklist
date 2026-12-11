@@ -2,7 +2,7 @@ import './globals.css';
 
 export const metadata = {
   title: {
-    default: 'WePlay Blacklist — Consulte antes de jogar',
+    default: 'WePlay Blacklist - consulte antes de recrutar',
     template: '%s · WePlay Blacklist',
   },
   description:
@@ -14,9 +14,9 @@ export const metadata = {
     follow: true,
   },
   openGraph: {
-    title: 'WePlay Blacklist — Consulte antes de jogar',
+    title: 'WePlay Blacklist - consulte antes de recrutar',
     description:
-      'Verifique a reputação de um jogador da WePlay antes da próxima partida. Consulta gratuita por ID.',
+      'Verifique a reputação de um jogador da WePlay antes do próximo recrutamento. Consulta gratuita por ID.',
     type: 'website',
     locale: 'pt_BR',
     siteName: 'WePlay Blacklist',
