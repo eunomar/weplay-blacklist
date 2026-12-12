@@ -18,8 +18,8 @@ function clampDelay(value) {
 }
 
 function calculateBatchSize(delayMs) {
-  const perEntry = Math.max(delayMs + 1_500, 1_500);
-  return Math.max(1, Math.min(8, Math.floor(BATCH_BUDGET_MS / perEntry)));
+  const perEntry = Math.max(delayMs + 4_000, 4_000);
+  return Math.max(1, Math.min(5, Math.floor(BATCH_BUDGET_MS / perEntry)));
 }
 
 export async function processSyncBatch(jobId) {
