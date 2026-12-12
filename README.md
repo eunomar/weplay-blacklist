@@ -161,6 +161,7 @@ O app cria automaticamente a coleção `blacklist` e os índices:
    | `WEPLAY_AES_KEY` | `dvrugkq9amu7wj0s` (ou a chave atual da WePlay) |
    | `WEPLAY_COUNTRY_CODE` | `BR` (opcional; ajuste para a região do público) |
    | `WEPLAY_LANG` | `pt` (opcional) |
+   | `SYNC_BASE_URL` | opcional; URL pública usada pela auto-chamada do SyncWePlay (em produção o padrão é `VERCEL_URL`) |
 
 5. Faça o deploy.
 6. Teste:
@@ -285,11 +286,15 @@ O módulo **SyncWePlay** percorre todos os registros da blacklist e consulta nov
 - atualiza **nickname** e **avatar** quando a WePlay retorna um perfil;
 - mantém o nome/foto atuais quando o ID é inválido, não encontrado ou a consulta falha;
 - usa o parâmetro **Intervalo entre chamadas (ms)**, de 0 a 15000 ms, para reduzir o risco de bloqueio por abuso de IP;
-- processa em lotes para caber no limite de execução da Vercel e mostra o progresso em tempo real;
+- processa em lotes no **servidor** para caber no limite de execução da Vercel e mostra o progresso em tempo real;
 - permite cancelar uma sincronização em andamento;
 - guarda o último resultado em `sync_jobs` (ou `.data/sync-jobs.json` no modo demonstração), com contadores de atualizados, sem mudança, ignorados e falhas.
 
-O primeiro lote é iniciado pelo botão **Iniciar sincronização**; o navegador continua chamando a API até concluir. Se a página for fechada, ao reabrir o painel o andamento é retomado a partir do último ponto salvo.
+O primeiro lote é iniciado pelo botão **Iniciar sincronização** e o servidor encadeia automaticamente os próximos lotes por uma rota interna autenticada por HMAC. **A página pode ser fechada:** a sincronização continua em segundo plano. Ao reabrir o painel, ele apenas consulta o andamento; não precisa manter a aba aberta. Se uma cadeia for interrompida por uma falha de infraestrutura, o botão **Retomar** aparece quando o job fica sem progresso por mais de 60 segundos.
+
+A auto-chamada usa `VERCEL_URL` automaticamente. Em ambiente local, ou se necessário usar um domínio específico, defina `SYNC_BASE_URL` (ex.: `http://localhost:3000`) nas variáveis de ambiente.
+
+> **Sobre “reiniciar” a Vercel para trocar de IP:** um novo deploy cria novas instâncias, mas **não garante** um IP de saída diferente. No plano compartilhado a Vercel usa pools de IPs compartilhados. Para IP fixo/dedicado é necessário um plano com egress dedicado ou um proxy de saída; o intervalo entre chamadas do SyncWePlay continua sendo a proteção principal contra bloqueio por abuso.
 
 ---
 
@@ -334,6 +339,7 @@ src/
    ├─ audit-store.js               # logs de auditoria
    ├─ sync-store.js                # jobs do SyncWePlay
    ├─ sync-service.js              # processamento em lotes
+   ├─ sync-worker.js               # auto-chamada autenticada do worker
    ├─ evidence-store.js            # imagens de evidência
    ├─ evidence-constants.js
    ├─ image-prep.js                # compressão no navegador
@@ -370,8 +376,10 @@ scripts/
 | `DELETE` | `/api/admin/users/:username` | administrador geral | Remove um administrador |
 | `GET` | `/api/admin/sync` | permissão `sync.view` | Consulta o último job do SyncWePlay |
 | `POST` | `/api/admin/sync` | permissão `sync.run` | Inicia uma sincronização |
-| `POST` | `/api/admin/sync/:id/step` | permissão `sync.run` | Processa o próximo lote |
+| `POST` | `/api/admin/sync/:id/step` | permissão `sync.run` | Processa o próximo lote manualmente |
+| `POST` | `/api/admin/sync/:id/resume` | permissão `sync.run` | Retoma uma cadeia parada |
 | `POST` | `/api/admin/sync/:id/cancel` | permissão `sync.run` | Cancela a sincronização |
+| `POST` | `/api/internal/sync/:id/run` | token interno HMAC | Worker que processa os lotes em segundo plano |
 | `POST` | `/api/admin/weplay/player` | sessão | Consulta nome/foto na WePlay |
 
 ---

@@ -1,3 +1,5 @@
+import { after } from 'next/server';
+
 import { requireAdmin } from '@/lib/api-auth';
 import { apiError, noStoreJson, readJson, storeErrorResponse } from '@/lib/api';
 import { listAllEntriesForSync } from '@/lib/store';
@@ -6,6 +8,7 @@ import {
   getLatestSyncJob,
   toPublicSyncJob,
 } from '@/lib/sync-store';
+import { triggerSyncWorker } from '@/lib/sync-worker';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,6 +43,12 @@ export async function POST(request) {
       entryIds: entries.map((entry) => entry.id),
       delayMs,
       actor: auth.user.username,
+    });
+
+    // O primeiro lote é disparado no servidor, depois que a resposta sai.
+    // A página pode ser fechada que o worker continua até o fim.
+    after(async () => {
+      await triggerSyncWorker(job.id);
     });
 
     return noStoreJson({ job: toPublicSyncJob(job) }, 201);

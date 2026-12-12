@@ -31,17 +31,20 @@ export default function SyncWePlayPanel({ canRun = false }) {
   const [delayMs, setDelayMs] = useState('2000');
   const [starting, setStarting] = useState(false);
   const [canceling, setCanceling] = useState(false);
+  const [resuming, setResuming] = useState(false);
 
   const mountedRef = useRef(true);
   const pollingRef = useRef(false);
 
-  async function runJob(jobId) {
+  async function pollJob(jobId) {
     if (pollingRef.current) return;
     pollingRef.current = true;
 
     try {
       while (mountedRef.current) {
-        const response = await fetch(`/api/admin/sync/${jobId}/step`, { method: 'POST' });
+        await sleep(1800);
+
+        const response = await fetch('/api/admin/sync', { cache: 'no-store' });
 
         if (response.status === 401) {
           window.location.href = '/admin/login';
@@ -49,16 +52,17 @@ export default function SyncWePlayPanel({ canRun = false }) {
         }
 
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || 'Falha ao processar a sincronização.');
-
+        if (!response.ok) throw new Error(data.error || 'Falha ao acompanhar a sincronização.');
         if (!mountedRef.current) return;
+        if (!data.job) break;
+
         setJob(data.job);
 
+        if (data.job.id !== jobId) jobId = data.job.id;
         if (data.job.status !== 'running') break;
-        await sleep(250);
       }
-    } catch (runError) {
-      if (mountedRef.current) setError(runError.message || 'Falha de conexão com o servidor.');
+    } catch (pollError) {
+      if (mountedRef.current) setError(pollError.message || 'Falha de conexão com o servidor.');
     } finally {
       pollingRef.current = false;
     }
@@ -82,7 +86,7 @@ export default function SyncWePlayPanel({ canRun = false }) {
       setJob(data.job);
       if (data.job?.delayMs !== undefined) setDelayMs(String(data.job.delayMs));
 
-      if (data.job?.status === 'running') runJob(data.job.id);
+      if (data.job?.status === 'running') pollJob(data.job.id);
     } catch (loadError) {
       setError(loadError.message || 'Falha de conexão com o servidor.');
     } finally {
@@ -119,11 +123,30 @@ export default function SyncWePlayPanel({ canRun = false }) {
       if (!response.ok) throw new Error(data.error || 'Não foi possível iniciar a sincronização.');
 
       setJob(data.job);
-      runJob(data.job.id);
+      pollJob(data.job.id);
     } catch (startError) {
       setError(startError.message || 'Falha de conexão com o servidor.');
     } finally {
       setStarting(false);
+    }
+  }
+
+  async function handleResume() {
+    if (!job) return;
+    setResuming(true);
+    setError('');
+
+    try {
+      const response = await fetch(`/api/admin/sync/${job.id}/resume`, { method: 'POST' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Não foi possível retomar.');
+
+      setJob(data.job);
+      pollJob(data.job.id);
+    } catch (resumeError) {
+      setError(resumeError.message);
+    } finally {
+      setResuming(false);
     }
   }
 
@@ -145,6 +168,10 @@ export default function SyncWePlayPanel({ canRun = false }) {
 
   const running = job?.status === 'running';
   const progress = job?.total ? Math.min(100, (job.processed / job.total) * 100) : 0;
+  const stale =
+    running &&
+    job?.updatedAt &&
+    Date.now() - new Date(job.updatedAt).getTime() > 60_000;
 
   return (
     <>
@@ -198,15 +225,28 @@ export default function SyncWePlayPanel({ canRun = false }) {
 
           <div className="sync-actions">
             {running ? (
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={handleCancel}
-                disabled={canceling || !canRun}
-              >
-                {canceling ? <SpinnerIcon size={15} /> : <XIcon size={15} />}
-                Cancelar
-              </button>
+              <>
+                {stale && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={handleResume}
+                    disabled={resuming || !canRun}
+                  >
+                    {resuming ? <SpinnerIcon size={15} /> : <RefreshIcon size={15} />}
+                    Retomar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={handleCancel}
+                  disabled={canceling || !canRun}
+                >
+                  {canceling ? <SpinnerIcon size={15} /> : <XIcon size={15} />}
+                  Cancelar
+                </button>
+              </>
             ) : (
               <button
                 type="button"
