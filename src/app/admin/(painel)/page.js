@@ -1,10 +1,20 @@
+import { redirect } from 'next/navigation';
+
 import AdminDashboard from '@/components/admin/AdminDashboard';
-import { getServerSession } from '@/lib/auth';
+import { getAdminContextFromCookies } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPage() {
-  const session = await getServerSession();
+  let user = null;
 
-  return <AdminDashboard userName={session?.sub || 'admin'} />;
+  try {
+    user = await getAdminContextFromCookies();
+  } catch (error) {
+    console.error('[admin] falha ao carregar o usuário:', error.message);
+  }
+
+  if (!user) redirect('/admin/login');
+
+  return <AdminDashboard currentUser={user} />;
 }

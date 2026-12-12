@@ -21,12 +21,15 @@ Aplicação de blacklist comunitária para a WePlay, com **consulta pública por
   - menu lateral responsivo (desktop e mobile) com acesso a todas as áreas;
   - logs de auditoria de inclusões, alterações e exclusões;
   - botão de detalhes com motivo do banimento, notas internas e imagens de evidência;
+  - administradores adicionais com login próprio e permissões por módulo;
+  - **SyncWePlay** para atualizar nome/foto de todos os IDs em lotes, com intervalo configurável e preservação de perfis em caso de ID inválido;
   - edição e remoção de registros;
   - estatísticas (total, alta gravidade, novos em 7 dias).
 - **Integração server-side com a WePlay** via AES-128-CBC, com cache de 10 minutos. A chave nunca chega ao navegador.
 - **MongoDB** como banco de dados em produção, com índices e validação de duplicidade.
 - **Modo demonstração local** automático quando `MONGODB_URI` não está configurada: os dados ficam em `.data/blacklist.json` e quatro registros fictícios são criados para você visualizar o layout.
 - Sessão administrativa assinada (HMAC), cookie `httpOnly`, `SameSite=Lax` e expiração de 8 horas.
+- Administradores adicionais persistidos em `admin_users`, com senha scrypt, status ativo/inativo e permissões verificadas também nas rotas de API.
 - Rate limit básico nas rotas públicas e de login.
 - Layout responsivo (desktop e mobile).
 
@@ -97,7 +100,7 @@ Acesse:
 
 | `MONGODB_URI` | Comportamento |
 | --- | --- |
-| vazio, em desenvolvimento | Usa `.data/blacklist.json`, cria 4 registros fictícios e mostra o aviso “Modo demonstração local”. |
+| vazio, em desenvolvimento | Usa `.data/blacklist.json`, cria 4 registros fictícios e mostra o aviso “Modo demonstração local”. Administradores adicionais e sincronizações ficam em `.data/admin-users.json` e `.data/sync-jobs.json`. |
 | preenchida | Usa o MongoDB de verdade; o aviso desaparece e o painel passa a persistir no Atlas/local. |
 | vazia, em produção | O site sobe, mas as consultas retornam erro de banco não configurado. **Configure a URI antes do deploy.** |
 
@@ -228,8 +231,10 @@ O navegador nunca vê a chave AES nem a resposta bruta. A consulta é cacheada p
 
 ## Segurança e privacidade
 
-- Usuário e senha do painel comparados com `timingSafeEqual` (hash SHA-256).
-- A nova senha é armazenada como hash **scrypt** com salt aleatório na coleção `admin_settings`; `ADMIN_PASSWORD` funciona como senha inicial e fallback enquanto não houver senha alterada.
+- O **administrador geral** é definido por `ADMIN_USER`/`ADMIN_PASSWORD` e sempre tem todas as permissões.
+- Administradores adicionais têm login próprio, senha scrypt em `admin_users`, status ativo/inativo e permissões por módulo.
+- Cada rota administrativa valida a permissão necessária além da sessão; esconder um botão na interface não é a única proteção.
+- A senha do administrador geral fica em `admin_settings`; a de um administrador adicional fica no próprio documento de `admin_users`.
 - Ao alterar a senha, a sessão atual é encerrada e é necessário entrar novamente.
 - Cookie de sessão assinado com HMAC-SHA256, `httpOnly`, `SameSite=Lax` e `Secure` em produção.
 - Rotas administrativas exigem sessão; o layout `/admin` redireciona para o login.
@@ -248,7 +253,43 @@ O item **Logs** do menu lateral registra:
 - ID alterado (com os campos modificados);
 - ID removido.
 
-Cada log guarda o jogador, o código do caso, o administrador responsável, a data/hora e os campos alterados. Os registros ficam na coleção `audit_logs` (ou em `.data/audit-logs.json` no modo demonstração) e só podem ser vistos por quem tem sessão administrativa.
+Cada log guarda o jogador, o código do caso, o administrador responsável, a data/hora e os campos alterados. Os registros ficam na coleção `audit_logs` (ou em `.data/audit-logs.json` no modo demonstração) e só podem ser vistos por quem tem a permissão **Ver logs**.
+
+### Administradores e permissões
+
+O administrador geral acessa **Administradores** no menu lateral e pode:
+
+- criar um login para cada moderador;
+- definir nome, senha inicial, status ativo/inativo e permissões;
+- editar permissões, redefinir a senha e remover o acesso;
+- manter o acesso do administrador geral protegido (não pode ser editado/removido pelo painel).
+
+Permissões disponíveis:
+
+| Permissão | Permite |
+| --- | --- |
+| Ver blacklist | Consultar registros, detalhes e estatísticas |
+| Adicionar IDs | Cadastrar novos registros e enviar evidências |
+| Editar registros | Alterar motivo, categoria, gravidade, notas e imagens |
+| Excluir registros | Remover registros |
+| Ver logs | Acessar a auditoria |
+| Ver SyncWePlay | Acompanhar sincronizações |
+| Executar SyncWePlay | Iniciar/cancelar sincronizações |
+
+Permissões de ação na blacklist incluem automaticamente **Ver blacklist**. Permissão de execução do SyncWePlay inclui **Ver SyncWePlay**.
+
+### SyncWePlay
+
+O módulo **SyncWePlay** percorre todos os registros da blacklist e consulta novamente o perfil público de cada ID:
+
+- atualiza **nickname** e **avatar** quando a WePlay retorna um perfil;
+- mantém o nome/foto atuais quando o ID é inválido, não encontrado ou a consulta falha;
+- usa o parâmetro **Intervalo entre chamadas (ms)**, de 0 a 15000 ms, para reduzir o risco de bloqueio por abuso de IP;
+- processa em lotes para caber no limite de execução da Vercel e mostra o progresso em tempo real;
+- permite cancelar uma sincronização em andamento;
+- guarda o último resultado em `sync_jobs` (ou `.data/sync-jobs.json` no modo demonstração), com contadores de atualizados, sem mudança, ignorados e falhas.
+
+O primeiro lote é iniciado pelo botão **Iniciar sincronização**; o navegador continua chamando a API até concluir. Se a página for fechada, ao reabrir o painel o andamento é retomado a partir do último ponto salvo.
 
 ---
 
@@ -266,7 +307,7 @@ src/
 │  ├─ api/
 │  │  ├─ public/check/route.js     # consulta pública
 │  │  ├─ public/recent/route.js    # últimos registros
-│  │  └─ admin/...                 # login, entries, WePlay lookup
+│  │  └─ admin/...                 # login, entries, usuários, logs, SyncWePlay
 │  └─ globals.css
 ├─ components/
 │  ├─ PublicHome.jsx
@@ -275,6 +316,9 @@ src/
 │  ├─ icons.jsx
 │  └─ admin/
 │     ├─ AdminDashboard.jsx
+│     ├─ AdminUsersPanel.jsx
+│     ├─ SyncWePlayPanel.jsx
+│     ├─ EntryDetailsDialog.jsx
 │     ├─ EntryDrawer.jsx
 │     ├─ ConfirmDialog.jsx
 │     └─ LoginForm.jsx
@@ -283,9 +327,13 @@ src/
    ├─ store.js                     # repositório Mongo/demo
    ├─ mongo.js                     # conexão e índices
    ├─ auth.js                      # credenciais e sessão
-   ├─ admin-auth.js                # login com senha do banco/env
-   ├─ admin-settings.js            # hash scrypt da senha
+   ├─ admin-auth.js                # login/contexto do admin geral e adicionais
+   ├─ admin-users.js               # contas de administradores
+   ├─ permissions.js               # catálogo e checagem de permissões
+   ├─ admin-settings.js            # hash scrypt da senha do admin geral
    ├─ audit-store.js               # logs de auditoria
+   ├─ sync-store.js                # jobs do SyncWePlay
+   ├─ sync-service.js              # processamento em lotes
    ├─ evidence-store.js            # imagens de evidência
    ├─ evidence-constants.js
    ├─ image-prep.js                # compressão no navegador
@@ -314,8 +362,16 @@ scripts/
 | `POST` | `/api/admin/evidence` | sessão | Envia até 3 imagens de evidência |
 | `GET` | `/api/admin/evidence/:id` | sessão | Serve uma imagem para o painel |
 | `DELETE` | `/api/admin/evidence/:id` | sessão | Remove uma imagem |
-| `POST` | `/api/admin/password` | sessão | Altera a senha do painel |
-| `GET` | `/api/admin/logs` | sessão | Lista o histórico de auditoria |
+| `POST` | `/api/admin/password` | sessão | Altera a senha do usuário logado |
+| `GET` | `/api/admin/logs` | permissão `logs.view` | Lista o histórico de auditoria |
+| `GET` | `/api/admin/users` | administrador geral | Lista administradores |
+| `POST` | `/api/admin/users` | administrador geral | Cria um administrador |
+| `PATCH` | `/api/admin/users/:username` | administrador geral | Edita permissões, nome, senha e status |
+| `DELETE` | `/api/admin/users/:username` | administrador geral | Remove um administrador |
+| `GET` | `/api/admin/sync` | permissão `sync.view` | Consulta o último job do SyncWePlay |
+| `POST` | `/api/admin/sync` | permissão `sync.run` | Inicia uma sincronização |
+| `POST` | `/api/admin/sync/:id/step` | permissão `sync.run` | Processa o próximo lote |
+| `POST` | `/api/admin/sync/:id/cancel` | permissão `sync.run` | Cancela a sincronização |
 | `POST` | `/api/admin/weplay/player` | sessão | Consulta nome/foto na WePlay |
 
 ---

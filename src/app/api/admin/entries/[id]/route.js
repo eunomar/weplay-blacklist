@@ -1,6 +1,6 @@
+import { requireAdmin } from '@/lib/api-auth';
 import { apiError, noStoreJson, readJson, storeErrorResponse } from '@/lib/api';
 import { recordAudit } from '@/lib/audit-store';
-import { getSessionFromRequest } from '@/lib/auth';
 import { getEvidenceImagesMetadata, removeEvidenceImages } from '@/lib/evidence-store';
 import { lookupWeplayPlayer, WeplayError } from '@/lib/weplay';
 import { getEntryById, removeEntry, updateEntry } from '@/lib/store';
@@ -27,10 +27,8 @@ function addTextChange(changes, key, from, to) {
 }
 
 export async function PATCH(request, { params }) {
-  const session = getSessionFromRequest(request);
-  if (!session) {
-    return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
-  }
+  const auth = await requireAdmin(request, 'blacklist.edit');
+  if (auth.error) return auth.error;
 
   const { id } = await params;
   const body = await readJson(request);
@@ -122,7 +120,7 @@ export async function PATCH(request, { params }) {
     if (Object.keys(changes).length) {
       await recordAudit({
         action: 'updated',
-        actor: session.sub || 'admin',
+        actor: auth.user.username,
         entry: updated,
         changes,
       });
@@ -138,10 +136,8 @@ export async function PATCH(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-  const session = getSessionFromRequest(request);
-  if (!session) {
-    return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
-  }
+  const auth = await requireAdmin(request, 'blacklist.delete');
+  if (auth.error) return auth.error;
 
   const { id } = await params;
 
@@ -162,7 +158,7 @@ export async function DELETE(request, { params }) {
 
     await recordAudit({
       action: 'deleted',
-      actor: session.sub || 'admin',
+      actor: auth.user.username,
       entry,
     });
 

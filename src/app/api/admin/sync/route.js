@@ -1,0 +1,49 @@
+import { requireAdmin } from '@/lib/api-auth';
+import { apiError, noStoreJson, readJson, storeErrorResponse } from '@/lib/api';
+import { listAllEntriesForSync } from '@/lib/store';
+import {
+  createSyncJob,
+  getLatestSyncJob,
+  toPublicSyncJob,
+} from '@/lib/sync-store';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
+
+export async function GET(request) {
+  const auth = await requireAdmin(request, 'sync.view');
+  if (auth.error) return auth.error;
+
+  try {
+    return noStoreJson({ job: toPublicSyncJob(await getLatestSyncJob()) });
+  } catch (error) {
+    return storeErrorResponse(error);
+  }
+}
+
+export async function POST(request) {
+  const auth = await requireAdmin(request, 'sync.run');
+  if (auth.error) return auth.error;
+
+  const body = await readJson(request);
+  const delayMs = Math.min(Math.max(Number(body?.delayMs) || 0, 0), 15_000);
+
+  try {
+    const entries = await listAllEntriesForSync();
+
+    if (!entries.length) {
+      return apiError('Não há IDs na blacklist para sincronizar.', 400, 'EMPTY_BLACKLIST');
+    }
+
+    const job = await createSyncJob({
+      entryIds: entries.map((entry) => entry.id),
+      delayMs,
+      actor: auth.user.username,
+    });
+
+    return noStoreJson({ job: toPublicSyncJob(job) }, 201);
+  } catch (error) {
+    return storeErrorResponse(error);
+  }
+}

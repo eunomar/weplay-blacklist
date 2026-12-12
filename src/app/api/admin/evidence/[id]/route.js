@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
+import { requireAdmin } from '@/lib/api-auth';
 import { apiError, noStoreJson, storeErrorResponse } from '@/lib/api';
-import { getSessionFromRequest } from '@/lib/auth';
 import { getEvidenceImage, removeEvidenceImages } from '@/lib/evidence-store';
 
 export const runtime = 'nodejs';
@@ -9,9 +9,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
 
 export async function GET(request, { params }) {
-  if (!getSessionFromRequest(request)) {
-    return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
-  }
+  const auth = await requireAdmin(request, 'blacklist.view');
+  if (auth.error) return auth.error;
 
   const { id } = await params;
   const image = await getEvidenceImage(id);
@@ -35,9 +34,8 @@ export async function GET(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-  if (!getSessionFromRequest(request)) {
-    return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
-  }
+  const auth = await requireAdmin(request, 'blacklist.edit');
+  if (auth.error) return auth.error;
 
   const { id } = await params;
 

@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 
-import { apiError, readJson, storeErrorResponse } from '@/lib/api';
-import { verifyCurrentAdminPassword } from '@/lib/admin-auth';
-import { hashPassword, setAdminPasswordHash } from '@/lib/admin-settings';
 import {
-  SESSION_COOKIE,
-  getSessionFromRequest,
-  sessionCookieOptions,
-} from '@/lib/auth';
+  getAdminContextFromRequest,
+  setPasswordForUser,
+  verifyCurrentPasswordForUser,
+} from '@/lib/admin-auth';
+import { apiError, readJson, storeErrorResponse } from '@/lib/api';
+import { hashPassword } from '@/lib/admin-settings';
+import { SESSION_COOKIE, sessionCookieOptions } from '@/lib/auth';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -15,8 +15,15 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
 
 export async function POST(request) {
-  const session = getSessionFromRequest(request);
-  if (!session) {
+  let context;
+
+  try {
+    context = await getAdminContextFromRequest(request);
+  } catch (error) {
+    return storeErrorResponse(error);
+  }
+
+  if (!context) {
     return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
   }
 
@@ -63,13 +70,16 @@ export async function POST(request) {
   }
 
   try {
-    const currentIsValid = await verifyCurrentAdminPassword(currentPassword);
+    const currentIsValid = await verifyCurrentPasswordForUser(
+      context.username,
+      currentPassword
+    );
     if (!currentIsValid) {
       return apiError('Senha atual incorreta.', 401, 'INVALID_CURRENT_PASSWORD');
     }
 
     const passwordHash = await hashPassword(newPassword);
-    await setAdminPasswordHash(passwordHash, session.sub || 'admin');
+    await setPasswordForUser(context.username, passwordHash);
 
     const response = NextResponse.json({ ok: true });
     response.cookies.set(SESSION_COOKIE, '', {

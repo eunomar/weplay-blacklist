@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-import { getServerSession } from '@/lib/auth';
+import { getAdminContextFromCookies } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +10,15 @@ export const metadata = {
 };
 
 export default async function PainelLayout({ children }) {
-  const session = await getServerSession();
-  if (!session) redirect('/admin/login');
+  let user = null;
+
+  try {
+    user = await getAdminContextFromCookies();
+  } catch (error) {
+    console.error('[admin] falha ao validar sessão:', error.message);
+  }
+
+  if (!user) redirect('/admin/login');
 
   return children;
 }

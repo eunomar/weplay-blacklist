@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import LoginForm from '@/components/admin/LoginForm';
-import { getServerSession } from '@/lib/auth';
+import { getAdminContextFromCookies } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,8 +11,15 @@ export const metadata = {
 };
 
 export default async function LoginPage() {
-  const session = await getServerSession();
-  if (session) redirect('/admin');
+  let user = null;
+
+  try {
+    user = await getAdminContextFromCookies();
+  } catch (error) {
+    console.error('[login] falha ao validar sessão:', error.message);
+  }
+
+  if (user) redirect('/admin');
 
   return <LoginForm />;
 }

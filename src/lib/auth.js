@@ -28,6 +28,11 @@ function safeEqual(left, right) {
   return timingSafeEqual(leftHash, rightHash);
 }
 
+export function getOwnerUsername() {
+  const username = getAdminUser();
+  return username ? username.toLowerCase() : null;
+}
+
 export function isAuthConfigured() {
   return Boolean(getAdminUser() && getPassword() && process.env.AUTH_SECRET);
 }

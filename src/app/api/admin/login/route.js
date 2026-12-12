@@ -46,23 +46,26 @@ export async function POST(request) {
     return apiError('Informe o usuário e a senha do painel.', 400, 'CREDENTIALS_REQUIRED');
   }
 
+  let user;
+
   try {
-    const valid = await authenticateAdmin(username, password);
-    if (!valid) {
-      return apiError(
-        'Usuário ou senha incorretos. Verifique e tente novamente.',
-        401,
-        'INVALID_CREDENTIALS'
-      );
-    }
+    user = await authenticateAdmin(username, password);
   } catch (error) {
     return storeErrorResponse(error);
   }
 
-  const response = NextResponse.json({ ok: true, user: username.toLowerCase() });
+  if (!user) {
+    return apiError(
+      'Usuário ou senha incorretos. Verifique e tente novamente.',
+      401,
+      'INVALID_CREDENTIALS'
+    );
+  }
+
+  const response = NextResponse.json({ ok: true, user });
   response.cookies.set(
     SESSION_COOKIE,
-    createSessionToken(username),
+    createSessionToken(user.username),
     sessionCookieOptions()
   );
   return response;

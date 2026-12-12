@@ -1,28 +1,120 @@
-import { getAdminPasswordHash, verifyPasswordHash } from '@/lib/admin-settings';
-import { verifyAdminUsername, verifyEnvironmentPassword } from '@/lib/auth';
+import {
+  getAdminPasswordHash,
+  setAdminPasswordHash,
+  verifyPasswordHash,
+} from '@/lib/admin-settings';
+import { getAdminUser, updateAdminUser } from '@/lib/admin-users';
+import {
+  getOwnerUsername,
+  getServerSession,
+  getSessionFromRequest,
+  verifyEnvironmentPassword,
+} from '@/lib/auth';
+import { ALL_PERMISSIONS } from '@/lib/permissions';
 
-/**
- * Verifica usuário + senha. Se houver uma senha alterada no banco, ela tem
- * prioridade sobre a senha inicial definida em ADMIN_PASSWORD.
- */
-export async function authenticateAdmin(username, password) {
-  if (!verifyAdminUsername(username) || !password) return false;
+function normalizeUsername(username) {
+  return String(username ?? '').trim().toLowerCase();
+}
 
-  const storedHash = await getAdminPasswordHash();
-  if (storedHash) return verifyPasswordHash(password, storedHash);
+export function isOwnerUsername(username) {
+  const owner = getOwnerUsername();
+  return Boolean(owner && normalizeUsername(username) === normalizeUsername(owner));
+}
 
-  return verifyEnvironmentPassword(password);
+async function resolveContext(username) {
+  const normalized = normalizeUsername(username);
+  if (!normalized) return null;
+
+  if (isOwnerUsername(normalized)) {
+    return {
+      username: normalized,
+      name: 'Administrador geral',
+      role: 'owner',
+      permissions: ALL_PERMISSIONS,
+    };
+  }
+
+  const user = await getAdminUser(normalized);
+  if (!user || user.active === false) return null;
+
+  return {
+    username: user.username,
+    name: user.name,
+    role: 'admin',
+    permissions: Array.isArray(user.permissions) ? user.permissions : [],
+  };
 }
 
 /**
- * Usado na troca de senha: valida a senha atual contra o banco (se existir)
- * ou contra a variável ADMIN_PASSWORD (primeiro acesso).
+ * Autentica o administrador geral (env/banco) ou um administrador adicional.
+ * Retorna o contexto do usuário ou null.
  */
-export async function verifyCurrentAdminPassword(password) {
-  if (!password) return false;
+export async function authenticateAdmin(username, password) {
+  const normalized = normalizeUsername(username);
+  if (!normalized || !password) return null;
 
-  const storedHash = await getAdminPasswordHash();
-  if (storedHash) return verifyPasswordHash(password, storedHash);
+  if (isOwnerUsername(normalized)) {
+    const storedHash = await getAdminPasswordHash();
+    const valid = storedHash
+      ? await verifyPasswordHash(password, storedHash)
+      : verifyEnvironmentPassword(password);
 
-  return verifyEnvironmentPassword(password);
+    if (!valid) return null;
+
+    return {
+      username: normalized,
+      name: 'Administrador geral',
+      role: 'owner',
+      permissions: ALL_PERMISSIONS,
+    };
+  }
+
+  const user = await getAdminUser(normalized);
+  if (!user || user.active === false) return null;
+
+  const valid = await verifyPasswordHash(password, user.passwordHash);
+  if (!valid) return null;
+
+  return {
+    username: user.username,
+    name: user.name,
+    role: 'admin',
+    permissions: Array.isArray(user.permissions) ? user.permissions : [],
+  };
+}
+
+export async function getAdminContextFromRequest(request) {
+  const session = getSessionFromRequest(request);
+  return resolveContext(session?.sub);
+}
+
+export async function getAdminContextFromCookies() {
+  const session = await getServerSession();
+  return resolveContext(session?.sub);
+}
+
+export async function verifyCurrentPasswordForUser(username, password) {
+  if (!username || !password) return false;
+
+  if (isOwnerUsername(username)) {
+    const storedHash = await getAdminPasswordHash();
+    return storedHash
+      ? verifyPasswordHash(password, storedHash)
+      : verifyEnvironmentPassword(password);
+  }
+
+  const user = await getAdminUser(username);
+  if (!user || user.active === false) return false;
+
+  return verifyPasswordHash(password, user.passwordHash);
+}
+
+export async function setPasswordForUser(username, passwordHash) {
+  if (isOwnerUsername(username)) {
+    await setAdminPasswordHash(passwordHash, username);
+    return;
+  }
+
+  const updated = await updateAdminUser(username, { passwordHash });
+  if (!updated) throw new Error('ADMIN_USER_NOT_FOUND');
 }

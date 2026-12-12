@@ -1,5 +1,5 @@
+import { requireAnyPermission } from '@/lib/api-auth';
 import { apiError, noStoreJson, storeErrorResponse } from '@/lib/api';
-import { getSessionFromRequest } from '@/lib/auth';
 import {
   ALLOWED_EVIDENCE_TYPES,
   MAX_EVIDENCE_BYTES,
@@ -13,10 +13,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
 export async function POST(request) {
-  const session = getSessionFromRequest(request);
-  if (!session) {
-    return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
-  }
+  const auth = await requireAnyPermission(request, ['blacklist.create', 'blacklist.edit']);
+  if (auth.error) return auth.error;
 
   const limit = rateLimit(`evidence:${clientIp(request)}`, {
     limit: 30,
@@ -71,7 +69,7 @@ export async function POST(request) {
   }
 
   try {
-    const images = await saveEvidenceImages(uploads, session.sub || 'admin');
+    const images = await saveEvidenceImages(uploads, auth.user.username);
     return noStoreJson({ images }, 201);
   } catch (error) {
     return storeErrorResponse(error);

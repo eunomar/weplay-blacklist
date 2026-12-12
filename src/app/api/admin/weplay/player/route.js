@@ -1,5 +1,5 @@
+import { requireAnyPermission } from '@/lib/api-auth';
 import { apiError, noStoreJson, readJson } from '@/lib/api';
-import { getSessionFromRequest } from '@/lib/auth';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { lookupWeplayPlayer, WeplayError } from '@/lib/weplay';
 import { validatePlayerIdInput } from '@/lib/validation';
@@ -9,9 +9,12 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
 export async function POST(request) {
-  if (!getSessionFromRequest(request)) {
-    return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
-  }
+  const auth = await requireAnyPermission(request, [
+    'blacklist.view',
+    'blacklist.create',
+    'blacklist.edit',
+  ]);
+  if (auth.error) return auth.error;
 
   const limit = rateLimit(`weplay:${clientIp(request)}`, {
     limit: 40,

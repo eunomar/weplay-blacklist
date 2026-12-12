@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import Avatar from '@/components/Avatar';
 import Brand from '@/components/Brand';
+import AdminUsersPanel from '@/components/admin/AdminUsersPanel';
 import ChangePasswordDialog from '@/components/admin/ChangePasswordDialog';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import EntryDetailsDialog from '@/components/admin/EntryDetailsDialog';
 import EntryDrawer from '@/components/admin/EntryDrawer';
+import SyncWePlayPanel from '@/components/admin/SyncWePlayPanel';
 import {
   AlertTriangleIcon,
   CalendarIcon,
@@ -27,6 +29,7 @@ import {
   ShieldIcon,
   SpinnerIcon,
   TrashIcon,
+  UserIcon,
   XIcon,
 } from '@/components/icons';
 import { CATEGORIES, SEVERITIES, categoryLabel, severityLabel } from '@/lib/constants';
@@ -261,7 +264,30 @@ function LogsPanel({
   );
 }
 
-export default function AdminDashboard({ userName = 'admin' }) {
+export default function AdminDashboard({ currentUser }) {
+  const permissions = currentUser?.permissions || [];
+  const owner = currentUser?.role === 'owner';
+  const can = (permission) => owner || permissions.includes(permission);
+
+  const canViewBlacklist = can('blacklist.view');
+  const canCreate = can('blacklist.create');
+  const canEdit = can('blacklist.edit');
+  const canDelete = can('blacklist.delete');
+  const canLogs = can('logs.view');
+  const canSyncView = can('sync.view') || can('sync.run');
+  const canSyncRun = can('sync.run');
+  const userName = currentUser?.name || currentUser?.username || 'admin';
+
+  const initialView = canViewBlacklist
+    ? 'blacklist'
+    : canSyncView
+      ? 'sync'
+      : canLogs
+        ? 'logs'
+        : owner
+          ? 'users'
+          : 'none';
+
   const [entries, setEntries] = useState([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState({ total: 0, highRisk: 0, last7Days: 0 });
@@ -282,8 +308,10 @@ export default function AdminDashboard({ userName = 'admin' }) {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
-  const [activeView, setActiveView] = useState('blacklist');
-  const [activeNav, setActiveNav] = useState('overview');
+  const [activeView, setActiveView] = useState(initialView);
+  const [activeNav, setActiveNav] = useState(
+    initialView === 'blacklist' ? 'overview' : initialView
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [logs, setLogs] = useState([]);
@@ -364,8 +392,12 @@ export default function AdminDashboard({ userName = 'admin' }) {
   );
 
   useEffect(() => {
-    fetchEntries();
-  }, [fetchEntries]);
+    if (canViewBlacklist) {
+      fetchEntries();
+    } else {
+      setLoading(false);
+    }
+  }, [fetchEntries, canViewBlacklist]);
 
   const fetchLogs = useCallback(async () => {
     setLogsLoading(true);
@@ -393,10 +425,12 @@ export default function AdminDashboard({ userName = 'admin' }) {
   }, []);
 
   useEffect(() => {
-    if (activeView === 'logs') fetchLogs();
-  }, [activeView, fetchLogs]);
+    if (activeView === 'logs' && canLogs) fetchLogs();
+  }, [activeView, canLogs, fetchLogs]);
 
   function showBlacklist(nav, scrollToPanel = false) {
+    if (!canViewBlacklist) return;
+
     setActiveView('blacklist');
     setActiveNav(nav);
     setSidebarOpen(false);
@@ -411,13 +445,31 @@ export default function AdminDashboard({ userName = 'admin' }) {
   }
 
   function showLogs() {
+    if (!canLogs) return;
     setActiveView('logs');
     setActiveNav('logs');
     setSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function showSync() {
+    if (!canSyncView) return;
+    setActiveView('sync');
+    setActiveNav('sync');
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function showUsers() {
+    if (!owner) return;
+    setActiveView('users');
+    setActiveNav('users');
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function openCreate() {
+    if (!canCreate) return;
     setSidebarOpen(false);
     setDrawer({ mode: 'create' });
   }
@@ -446,7 +498,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
       setCategory('');
     }
 
-    fetchEntries({ silent: true });
+    if (canViewBlacklist) fetchEntries({ silent: true });
     if (activeView === 'logs') fetchLogs();
   }
 
@@ -459,7 +511,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
   }
 
   async function handleDelete() {
-    if (!confirmEntry) return;
+    if (!confirmEntry || !canDelete) return;
     setDeleting(true);
 
     try {
@@ -504,40 +556,66 @@ export default function AdminDashboard({ userName = 'admin' }) {
         <div className="admin-sidebar__group">
           <span className="admin-sidebar__label">Gerenciamento</span>
           <nav className="admin-nav" aria-label="Navegação do painel">
-            <button
-              type="button"
-              className={`admin-nav__item ${
-                activeView === 'blacklist' && activeNav === 'overview' ? 'is-active' : ''
-              }`}
-              onClick={() => showBlacklist('overview')}
-            >
-              <ShieldIcon size={18} />
-              Visão geral
-            </button>
-            <button
-              type="button"
-              className={`admin-nav__item ${
-                activeView === 'blacklist' && activeNav === 'blacklist' ? 'is-active' : ''
-              }`}
-              onClick={() => showBlacklist('blacklist', true)}
-            >
-              <SearchIcon size={18} />
-              Blacklist
-            </button>
-            <button
-              type="button"
-              className={`admin-nav__item ${
-                activeView === 'logs' ? 'is-active' : ''
-              }`}
-              onClick={showLogs}
-            >
-              <HistoryIcon size={18} />
-              Logs
-            </button>
-            <button type="button" className="admin-nav__item" onClick={openCreate}>
-              <PlusIcon size={18} />
-              Nova entrada
-            </button>
+            {canViewBlacklist && (
+              <>
+                <button
+                  type="button"
+                  className={`admin-nav__item ${
+                    activeView === 'blacklist' && activeNav === 'overview' ? 'is-active' : ''
+                  }`}
+                  onClick={() => showBlacklist('overview')}
+                >
+                  <ShieldIcon size={18} />
+                  Visão geral
+                </button>
+                <button
+                  type="button"
+                  className={`admin-nav__item ${
+                    activeView === 'blacklist' && activeNav === 'blacklist' ? 'is-active' : ''
+                  }`}
+                  onClick={() => showBlacklist('blacklist', true)}
+                >
+                  <SearchIcon size={18} />
+                  Blacklist
+                </button>
+              </>
+            )}
+            {canCreate && (
+              <button type="button" className="admin-nav__item" onClick={openCreate}>
+                <PlusIcon size={18} />
+                Nova entrada
+              </button>
+            )}
+            {canSyncView && (
+              <button
+                type="button"
+                className={`admin-nav__item ${activeView === 'sync' ? 'is-active' : ''}`}
+                onClick={showSync}
+              >
+                <RefreshIcon size={18} />
+                SyncWePlay
+              </button>
+            )}
+            {canLogs && (
+              <button
+                type="button"
+                className={`admin-nav__item ${activeView === 'logs' ? 'is-active' : ''}`}
+                onClick={showLogs}
+              >
+                <HistoryIcon size={18} />
+                Logs
+              </button>
+            )}
+            {owner && (
+              <button
+                type="button"
+                className={`admin-nav__item ${activeView === 'users' ? 'is-active' : ''}`}
+                onClick={showUsers}
+              >
+                <UserIcon size={18} />
+                Administradores
+              </button>
+            )}
           </nav>
         </div>
 
@@ -572,10 +650,10 @@ export default function AdminDashboard({ userName = 'admin' }) {
             Sair do painel
           </button>
           <div className="admin-user">
-            <span className="admin-user__avatar">AD</span>
+            <span className="admin-user__avatar">{userName.slice(0, 2).toUpperCase()}</span>
             <div>
               <strong>{userName}</strong>
-              <span>Administrador · sessão protegida</span>
+              <span>{owner ? 'Administrador geral' : 'Administrador'} · sessão protegida</span>
             </div>
           </div>
         </div>
@@ -606,7 +684,15 @@ export default function AdminDashboard({ userName = 'admin' }) {
             <div className="admin-topbar__title">
               <span className="admin-topbar__crumb">Painel</span>
               <span className="admin-topbar__sep">/</span>
-              <strong>{activeView === 'logs' ? 'Logs' : 'Blacklist'}</strong>
+              <strong>
+                {{
+                  blacklist: 'Blacklist',
+                  logs: 'Logs',
+                  sync: 'SyncWePlay',
+                  users: 'Administradores',
+                  none: 'Painel',
+                }[activeView] || 'Blacklist'}
+              </strong>
             </div>
           </div>
           <div className="admin-topbar__actions">
@@ -618,10 +704,12 @@ export default function AdminDashboard({ userName = 'admin' }) {
               Ver site
               <ExternalLinkIcon size={15} />
             </a>
-            <button type="button" className="btn btn--primary btn--sm" onClick={openCreate}>
-              <PlusIcon size={16} />
-              Adicionar ID
-            </button>
+            {canCreate && (
+              <button type="button" className="btn btn--primary btn--sm" onClick={openCreate}>
+                <PlusIcon size={16} />
+                Adicionar ID
+              </button>
+            )}
           </div>
         </header>
 
@@ -639,7 +727,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
             </div>
           )}
 
-          {activeView === 'logs' ? (
+          {activeView === 'logs' && canLogs ? (
             <LogsPanel
               logs={logs}
               loading={logsLoading}
@@ -650,7 +738,11 @@ export default function AdminDashboard({ userName = 'admin' }) {
               onActionChange={setLogAction}
               onRefresh={fetchLogs}
             />
-          ) : (
+          ) : activeView === 'sync' && canSyncView ? (
+            <SyncWePlayPanel canRun={canSyncRun} />
+          ) : activeView === 'users' && owner ? (
+            <AdminUsersPanel currentUser={currentUser} />
+          ) : canViewBlacklist ? (
             <>
           <div className="admin-heading">
             <div>
@@ -832,23 +924,27 @@ export default function AdminDashboard({ userName = 'admin' }) {
                               >
                                 <EyeIcon size={16} />
                               </button>
-                              <button
-                                type="button"
-                                title="Editar registro"
-                                aria-label={`Editar ${entry.nickname}`}
-                                onClick={() => setDrawer({ mode: 'edit', entry })}
-                              >
-                                <PencilIcon size={16} />
-                              </button>
-                              <button
-                                type="button"
-                                className="row-actions__danger"
-                                title="Remover registro"
-                                aria-label={`Remover ${entry.nickname}`}
-                                onClick={() => setConfirmEntry(entry)}
-                              >
-                                <TrashIcon size={16} />
-                              </button>
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  title="Editar registro"
+                                  aria-label={`Editar ${entry.nickname}`}
+                                  onClick={() => setDrawer({ mode: 'edit', entry })}
+                                >
+                                  <PencilIcon size={16} />
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  className="row-actions__danger"
+                                  title="Remover registro"
+                                  aria-label={`Remover ${entry.nickname}`}
+                                  onClick={() => setConfirmEntry(entry)}
+                                >
+                                  <TrashIcon size={16} />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -897,23 +993,27 @@ export default function AdminDashboard({ userName = 'admin' }) {
                         >
                           <EyeIcon size={16} />
                         </button>
-                        <button
-                          type="button"
-                          title="Editar registro"
-                          aria-label={`Editar ${entry.nickname}`}
-                          onClick={() => setDrawer({ mode: 'edit', entry })}
-                        >
-                          <PencilIcon size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="row-actions__danger"
-                          title="Remover registro"
-                          aria-label={`Remover ${entry.nickname}`}
-                          onClick={() => setConfirmEntry(entry)}
-                        >
-                          <TrashIcon size={16} />
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            title="Editar registro"
+                            aria-label={`Editar ${entry.nickname}`}
+                            onClick={() => setDrawer({ mode: 'edit', entry })}
+                          >
+                            <PencilIcon size={16} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            className="row-actions__danger"
+                            title="Remover registro"
+                            aria-label={`Remover ${entry.nickname}`}
+                            onClick={() => setConfirmEntry(entry)}
+                          >
+                            <TrashIcon size={16} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -936,7 +1036,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
                   <button type="button" className="btn btn--ghost btn--sm" onClick={clearFilters}>
                     Limpar filtros
                   </button>
-                ) : (
+                ) : canCreate ? (
                   <button
                     type="button"
                     className="btn btn--primary btn--sm"
@@ -945,7 +1045,7 @@ export default function AdminDashboard({ userName = 'admin' }) {
                     <PlusIcon size={16} />
                     Adicionar primeiro ID
                   </button>
-                )}
+                ) : null}
               </div>
             )}
 
@@ -960,6 +1060,14 @@ export default function AdminDashboard({ userName = 'admin' }) {
             </div>
           </section>
             </>
+          ) : (
+            <div className="admin-panel access-empty">
+              <span className="table-empty__icon">
+                <ShieldIcon size={28} />
+              </span>
+              <h3>Sua conta ainda não possui permissões</h3>
+              <p>Peça ao administrador geral para liberar os módulos que você pode acessar.</p>
+            </div>
           )}
         </main>
       </div>

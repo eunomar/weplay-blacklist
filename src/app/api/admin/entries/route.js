@@ -1,6 +1,6 @@
+import { requireAdmin } from '@/lib/api-auth';
 import { apiError, noStoreJson, readJson, storeErrorResponse } from '@/lib/api';
 import { recordAudit } from '@/lib/audit-store';
-import { getSessionFromRequest } from '@/lib/auth';
 import { CATEGORY_VALUES, SEVERITY_VALUES } from '@/lib/constants';
 import { getEvidenceImagesMetadata } from '@/lib/evidence-store';
 import { lookupWeplayPlayer, WeplayError } from '@/lib/weplay';
@@ -23,9 +23,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
 export async function GET(request) {
-  if (!getSessionFromRequest(request)) {
-    return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
-  }
+  const auth = await requireAdmin(request, 'blacklist.view');
+  if (auth.error) return auth.error;
 
   const { searchParams } = new URL(request.url);
   const query = (searchParams.get('q') || '').slice(0, 120);
@@ -58,10 +57,8 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const session = getSessionFromRequest(request);
-  if (!session) {
-    return apiError('Sessão expirada. Entre novamente no painel.', 401, 'UNAUTHORIZED');
-  }
+  const auth = await requireAdmin(request, 'blacklist.create');
+  if (auth.error) return auth.error;
 
   const body = await readJson(request);
   if (!body) return apiError('Dados inválidos.', 400, 'INVALID_BODY');
@@ -113,7 +110,7 @@ export async function POST(request) {
 
     await recordAudit({
       action: 'created',
-      actor: session.sub || 'admin',
+      actor: auth.user.username,
       entry,
     });
 
