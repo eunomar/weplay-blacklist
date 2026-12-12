@@ -29,18 +29,6 @@ export const PERMISSIONS = [
     group: 'Auditoria',
     description: 'Acessar o histórico de alterações.',
   },
-  {
-    key: 'sync.view',
-    label: 'Ver SyncWePlay',
-    group: 'SyncWePlay',
-    description: 'Acompanhar sincronizações e resultados.',
-  },
-  {
-    key: 'sync.run',
-    label: 'Executar SyncWePlay',
-    group: 'SyncWePlay',
-    description: 'Iniciar e cancelar sincronizações.',
-  },
 ];
 
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((permission) => permission.key));
@@ -57,10 +45,6 @@ export function sanitizePermissions(input) {
     permissions.has('blacklist.delete')
   ) {
     permissions.add('blacklist.view');
-  }
-
-  if (permissions.has('sync.run')) {
-    permissions.add('sync.view');
   }
 
   return [...permissions];

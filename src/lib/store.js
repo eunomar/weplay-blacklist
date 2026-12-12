@@ -253,33 +253,6 @@ export async function listEntries({ query = '', category = '', severity = '', li
   });
 }
 
-export async function listAllEntriesForSync() {
-  if (isDemoMode()) {
-    const data = await readDemoStore();
-    return data.entries.map((entry) => ({
-      id: entry.id,
-      playerId: entry.playerId,
-      nickname: entry.nickname,
-      avatar: entry.avatar || '',
-    }));
-  }
-
-  return withMongo(async () => {
-    const collection = await getCollection();
-    const documents = await collection
-      .find({})
-      .project({ _id: 1, playerId: 1, nickname: 1, avatar: 1 })
-      .toArray();
-
-    return documents.map((entry) => ({
-      id: String(entry._id),
-      playerId: entry.playerId,
-      nickname: entry.nickname,
-      avatar: entry.avatar || '',
-    }));
-  });
-}
-
 export async function getEntryById(id) {
   if (!id || typeof id !== 'string') return null;
 
