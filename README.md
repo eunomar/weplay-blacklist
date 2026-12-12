@@ -22,6 +22,7 @@ Aplicação de blacklist comunitária para a WePlay, com **consulta pública por
   - logs de auditoria de inclusões, alterações e exclusões;
   - botão de detalhes com motivo do banimento, notas internas e imagens de evidência;
   - administradores adicionais com login próprio e permissões por módulo;
+  - **SyncWePlay** para atualizar nome/foto de todos os IDs em lotes, com **proxy autenticado**, intervalo configurável e preservação de perfis em caso de ID inválido;
   - edição e remoção de registros;
   - estatísticas (total, alta gravidade, novos em 7 dias).
 - **Integração server-side com a WePlay** via AES-128-CBC, com cache de 10 minutos. A chave nunca chega ao navegador.
@@ -99,7 +100,7 @@ Acesse:
 
 | `MONGODB_URI` | Comportamento |
 | --- | --- |
-| vazio, em desenvolvimento | Usa `.data/blacklist.json`, cria 4 registros fictícios e mostra o aviso “Modo demonstração local”. Administradores adicionais ficam em `.data/admin-users.json`. |
+| vazio, em desenvolvimento | Usa `.data/blacklist.json`, cria 4 registros fictícios e mostra o aviso “Modo demonstração local”. Administradores adicionais, sincronizações e configuração de proxy ficam em `.data/admin-users.json`, `.data/sync-jobs.json` e `.data/sync-settings.json`. |
 | preenchida | Usa o MongoDB de verdade; o aviso desaparece e o painel passa a persistir no Atlas/local. |
 | vazia, em produção | O site sobe, mas as consultas retornam erro de banco não configurado. **Configure a URI antes do deploy.** |
 
@@ -160,6 +161,8 @@ O app cria automaticamente a coleção `blacklist` e os índices:
    | `WEPLAY_AES_KEY` | `dvrugkq9amu7wj0s` (ou a chave atual da WePlay) |
    | `WEPLAY_COUNTRY_CODE` | `BR` (opcional; ajuste para a região do público) |
    | `WEPLAY_LANG` | `pt` (opcional) |
+   | `SYNC_BASE_URL` | opcional; URL usada pelo worker em segundo plano (em produção o padrão é `VERCEL_URL`) |
+   | `SYNC_BASE_URL` | opcional; URL pública usada pela auto-chamada do SyncWePlay (em produção o padrão é `VERCEL_URL`) |
 
 5. Faça o deploy.
 6. Teste:
@@ -238,6 +241,7 @@ O navegador nunca vê a chave AES nem a resposta bruta. A consulta é cacheada p
 - Cookie de sessão assinado com HMAC-SHA256, `httpOnly`, `SameSite=Lax` e `Secure` em produção.
 - Rotas administrativas exigem sessão; o layout `/admin` redireciona para o login.
 - A consulta pública expõe apenas: nickname, avatar, ID, categoria, gravidade, motivo e data. **Notas internas e imagens de evidência nunca são retornados ao público.**
+- A senha do proxy do SyncWePlay é armazenada com **AES-256-GCM** (chave derivada de `AUTH_SECRET`) e nunca é devolvida pela API; a interface mostra apenas se existe uma senha salva.
 - As imagens ficam na coleção `evidence_images` e só são servidas por rota autenticada; o tipo é validado pelos bytes do arquivo, não apenas pela extensão.
 - Rate limit: 60 consultas/min por IP no site, 40/min no lookup da WePlay, 30 uploads/min, 8 tentativas de login a cada 10 minutos.
 - Recomenda-se preencher o motivo sem dados pessoais sensíveis e manter as evidências apenas no campo interno.
@@ -272,8 +276,38 @@ Permissões disponíveis:
 | Editar registros | Alterar motivo, categoria, gravidade, notas e imagens |
 | Excluir registros | Remover registros |
 | Ver logs | Acessar a auditoria |
+| Ver SyncWePlay | Acompanhar sincronizações |
+| Executar SyncWePlay | Iniciar/cancelar sincronizações |
 
-Permissões de ação na blacklist incluem automaticamente **Ver blacklist**.
+Permissões de ação na blacklist incluem automaticamente **Ver blacklist**. Permissão de execução do SyncWePlay inclui **Ver SyncWePlay**.
+
+### SyncWePlay
+
+O módulo **SyncWePlay** percorre todos os registros da blacklist e consulta novamente o perfil público de cada ID:
+
+- todas as consultas à WePlay passam pelo **proxy configurado**, com autenticação usuário/senha;
+- atualiza **nickname** e **avatar** quando a WePlay retorna um perfil;
+- mantém o nome/foto atuais quando o ID é inválido, não encontrado ou a consulta falha;
+- usa o parâmetro **Intervalo entre chamadas (ms)**, de 0 a 15000 ms, para reduzir o risco de bloqueio por abuso de IP;
+- processa em lotes no **servidor** para caber no limite de execução da Vercel e mostra o progresso em tempo real;
+- permite cancelar uma sincronização em andamento;
+- guarda o último resultado em `sync_jobs` (ou `.data/sync-jobs.json` no modo demonstração), com contadores de atualizados, sem mudança, ignorados e falhas.
+
+#### Configuração do proxy
+
+No botão **Configurar proxy** do módulo, informe:
+
+- IP/host e porta do proxy;
+- usuário e senha do proxy;
+- o **IP original deste ambiente** exibido na tela deve ser autorizado no painel do provedor de proxy.
+
+A senha do proxy é criptografada com **AES-256-GCM** usando uma chave derivada de `AUTH_SECRET`; depois de salva, ela nunca é devolvida ao navegador. O botão **Testar proxy** confirma o IP de saída usando o proxy salvo.
+
+No ambiente local, o IP mostrado é o da sua internet; na Vercel, é o IP de saída da função e pode mudar. Se o provedor exigir IP fixo, use um plano com egress dedicado ou um proxy que aceite autenticação sem whitelist.
+
+O primeiro lote é iniciado pelo botão **Iniciar sincronização** e o servidor encadeia automaticamente os próximos lotes por uma rota interna autenticada por HMAC. **A página pode ser fechada:** a sincronização continua em segundo plano. Ao reabrir o painel, ele apenas consulta o andamento; não precisa manter a aba aberta. Se uma cadeia for interrompida por uma falha de infraestrutura, o botão **Retomar** aparece quando o job fica sem progresso por mais de 60 segundos.
+
+A auto-chamada usa `VERCEL_URL` automaticamente. Em ambiente local, ou se necessário usar um domínio específico, defina `SYNC_BASE_URL` (ex.: `http://localhost:3000`) nas variáveis de ambiente.
 
 ---
 
@@ -291,7 +325,7 @@ src/
 │  ├─ api/
 │  │  ├─ public/check/route.js     # consulta pública
 │  │  ├─ public/recent/route.js    # últimos registros
-│  │  └─ admin/...                 # login, entries, usuários e logs
+│  │  └─ admin/...                 # login, entries, usuários, logs, SyncWePlay
 │  └─ globals.css
 ├─ components/
 │  ├─ PublicHome.jsx
@@ -301,6 +335,8 @@ src/
 │  └─ admin/
 │     ├─ AdminDashboard.jsx
 │     ├─ AdminUsersPanel.jsx
+│     ├─ SyncWePlayPanel.jsx
+│     ├─ SyncProxyDialog.jsx
 │     ├─ EntryDetailsDialog.jsx
 │     ├─ EntryDrawer.jsx
 │     ├─ ConfirmDialog.jsx
@@ -315,6 +351,12 @@ src/
    ├─ permissions.js               # catálogo e checagem de permissões
    ├─ admin-settings.js            # hash scrypt da senha do admin geral
    ├─ audit-store.js               # logs de auditoria
+   ├─ sync-store.js                # jobs do SyncWePlay
+   ├─ sync-service.js              # processamento em lotes
+   ├─ sync-settings.js             # configuração criptografada do proxy
+   ├─ proxy-client.js              # teste de proxy e IP de saída
+   ├─ secret-box.js                # AES-256-GCM para senha do proxy
+   ├─ sync-worker.js               # auto-chamada autenticada do worker
    ├─ evidence-store.js            # imagens de evidência
    ├─ evidence-constants.js
    ├─ image-prep.js                # compressão no navegador
@@ -349,6 +391,16 @@ scripts/
 | `POST` | `/api/admin/users` | administrador geral | Cria um administrador |
 | `PATCH` | `/api/admin/users/:username` | administrador geral | Edita permissões, nome, senha e status |
 | `DELETE` | `/api/admin/users/:username` | administrador geral | Remove um administrador |
+| `GET` | `/api/admin/sync` | permissão `sync.view` | Consulta o último job do SyncWePlay |
+| `POST` | `/api/admin/sync` | permissão `sync.run` | Inicia uma sincronização |
+| `GET` | `/api/admin/sync/settings` | permissão `sync.view` | Consulta a configuração do proxy (senha mascarada) |
+| `PATCH` | `/api/admin/sync/settings` | permissão `sync.run` | Salva IP, porta, usuário e senha do proxy |
+| `GET` | `/api/admin/sync/egress-ip` | permissão `sync.view` | Descobre o IP original do ambiente |
+| `POST` | `/api/admin/sync/test-proxy` | permissão `sync.run` | Testa o proxy salvo e devolve o IP de saída |
+| `POST` | `/api/admin/sync/:id/step` | permissão `sync.run` | Processa o próximo lote manualmente |
+| `POST` | `/api/admin/sync/:id/resume` | permissão `sync.run` | Retoma uma cadeia parada |
+| `POST` | `/api/admin/sync/:id/cancel` | permissão `sync.run` | Cancela a sincronização |
+| `POST` | `/api/internal/sync/:id/run` | token interno HMAC | Worker que processa os lotes em segundo plano |
 | `POST` | `/api/admin/weplay/player` | sessão | Consulta nome/foto na WePlay |
 
 ---

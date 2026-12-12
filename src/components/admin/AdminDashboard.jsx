@@ -9,6 +9,7 @@ import ChangePasswordDialog from '@/components/admin/ChangePasswordDialog';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import EntryDetailsDialog from '@/components/admin/EntryDetailsDialog';
 import EntryDrawer from '@/components/admin/EntryDrawer';
+import SyncWePlayPanel from '@/components/admin/SyncWePlayPanel';
 import {
   AlertTriangleIcon,
   CalendarIcon,
@@ -273,15 +274,19 @@ export default function AdminDashboard({ currentUser }) {
   const canEdit = can('blacklist.edit');
   const canDelete = can('blacklist.delete');
   const canLogs = can('logs.view');
+  const canSyncView = can('sync.view') || can('sync.run');
+  const canSyncRun = can('sync.run');
   const userName = currentUser?.name || currentUser?.username || 'admin';
 
   const initialView = canViewBlacklist
     ? 'blacklist'
-    : canLogs
-      ? 'logs'
-      : owner
-        ? 'users'
-        : 'none';
+    : canSyncView
+      ? 'sync'
+      : canLogs
+        ? 'logs'
+        : owner
+          ? 'users'
+          : 'none';
 
   const [entries, setEntries] = useState([]);
   const [total, setTotal] = useState(0);
@@ -447,6 +452,14 @@ export default function AdminDashboard({ currentUser }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function showSync() {
+    if (!canSyncView) return;
+    setActiveView('sync');
+    setActiveNav('sync');
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function showUsers() {
     if (!owner) return;
     setActiveView('users');
@@ -573,6 +586,16 @@ export default function AdminDashboard({ currentUser }) {
                 Nova entrada
               </button>
             )}
+            {canSyncView && (
+              <button
+                type="button"
+                className={`admin-nav__item ${activeView === 'sync' ? 'is-active' : ''}`}
+                onClick={showSync}
+              >
+                <RefreshIcon size={18} />
+                SyncWePlay
+              </button>
+            )}
             {canLogs && (
               <button
                 type="button"
@@ -665,6 +688,7 @@ export default function AdminDashboard({ currentUser }) {
                 {{
                   blacklist: 'Blacklist',
                   logs: 'Logs',
+                  sync: 'SyncWePlay',
                   users: 'Administradores',
                   none: 'Painel',
                 }[activeView] || 'Blacklist'}
@@ -714,6 +738,8 @@ export default function AdminDashboard({ currentUser }) {
               onActionChange={setLogAction}
               onRefresh={fetchLogs}
             />
+          ) : activeView === 'sync' && canSyncView ? (
+            <SyncWePlayPanel canRun={canSyncRun} />
           ) : activeView === 'users' && owner ? (
             <AdminUsersPanel currentUser={currentUser} />
           ) : canViewBlacklist ? (

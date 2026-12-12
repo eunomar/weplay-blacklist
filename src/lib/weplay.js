@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 
+import axios from 'axios';
+
 import { ID_PATTERN, normalizePlayerId } from '@/lib/player-id';
 
 /**
@@ -83,7 +85,7 @@ function normalizeAvatar(value) {
   }
 }
 
-async function queryUpstream(id) {
+async function queryUpstream(id, { proxy } = {}) {
   // Mesmo formato usado pelo fluxo público de recarga da WePlay:
   // wdid + país + idioma. O host padrão é o da região Brasil.
   const form = new URLSearchParams({
@@ -91,43 +93,86 @@ async function queryUpstream(id) {
     country_code: COUNTRY_CODE,
     lang: LANG,
   });
+  const encryptedBody = encrypt(form.toString());
+  const requestHeaders = {
+    'Content-Type': 'application/x-www-form-urlencoded',
+    'X-ENCRYPTED-VERSION': '3',
+    'X-CA': '1',
+    Accept: 'application/json',
+    Origin: 'https://weplayapp.com',
+    Referer: 'https://weplayapp.com/pt/recharge',
+    'User-Agent': USER_AGENT,
+  };
 
-  let response;
-  try {
-    response = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'X-ENCRYPTED-VERSION': '3',
-        'X-CA': '1',
-        Accept: 'application/json',
-        Origin: 'https://weplayapp.com',
-        Referer: 'https://weplayapp.com/pt/recharge',
-        'User-Agent': USER_AGENT,
-      },
-      body: encrypt(form.toString()),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(12000),
-    });
-  } catch (error) {
-    throw new WeplayError(
-      502,
-      'WEPLAY_UNAVAILABLE',
-      `Não foi possível consultar a WePlay (${error.message}).`
-    );
-  }
+  let rawText;
 
-  if (!response.ok) {
-    throw new WeplayError(
-      502,
-      'WEPLAY_UPSTREAM_ERROR',
-      `A WePlay retornou HTTP ${response.status}.`
-    );
+  if (proxy?.host && proxy?.port) {
+    try {
+      const response = await axios.post(ENDPOINT, encryptedBody, {
+        proxy: {
+          host: proxy.host,
+          port: Number(proxy.port),
+          ...(proxy.username
+            ? { auth: { username: proxy.username, password: proxy.password || '' } }
+            : {}),
+        },
+        timeout: 15_000,
+        responseType: 'text',
+        transformResponse: [(data) => data],
+        headers: requestHeaders,
+      });
+
+      rawText = response.data;
+    } catch (error) {
+      const status = error.response?.status;
+      if (status === 407) {
+        throw new WeplayError(
+          502,
+          'WEPLAY_PROXY_AUTH',
+          'O proxy recusou a autenticação. Confira usuário e senha.'
+        );
+      }
+
+      throw new WeplayError(
+        502,
+        'WEPLAY_PROXY_ERROR',
+        status
+          ? `O proxy retornou HTTP ${status} ao consultar a WePlay.`
+          : `Não foi possível consultar a WePlay pelo proxy (${error.code || error.message}).`
+      );
+    }
+  } else {
+    let response;
+    try {
+      response = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: requestHeaders,
+        body: encryptedBody,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(12000),
+      });
+    } catch (error) {
+      throw new WeplayError(
+        502,
+        'WEPLAY_UNAVAILABLE',
+        `Não foi possível consultar a WePlay (${error.message}).`
+      );
+    }
+
+    if (!response.ok) {
+      throw new WeplayError(
+        502,
+        'WEPLAY_UPSTREAM_ERROR',
+        `A WePlay retornou HTTP ${response.status}.`
+      );
+    }
+
+    rawText = await response.text();
   }
 
   let json;
   try {
-    json = decrypt(await response.text());
+    json = decrypt(rawText);
   } catch {
     throw new WeplayError(502, 'WEPLAY_INVALID_RESPONSE', 'Resposta inválida da WePlay.');
   }
@@ -196,7 +241,7 @@ export async function lookupWeplayPlayer(rawId, options = {}) {
     return cached.value;
   }
 
-  const value = await queryUpstream(id);
+  const value = await queryUpstream(id, { proxy: options.proxy });
   cache.set(id, { value, expiresAt: Date.now() + CACHE_TTL_MS });
 
   if (cache.size > 5000) {
