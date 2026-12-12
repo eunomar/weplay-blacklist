@@ -35,6 +35,7 @@ function fromDocument(document) {
     updatedAt: toIso(document.updatedAt),
     finishedAt: toIso(document.finishedAt),
     actor: document.actor || null,
+    baseUrl: document.baseUrl || null,
   };
 }
 
@@ -114,7 +115,7 @@ export async function getLatestSyncJob() {
   return fromDocument(document[0] || null);
 }
 
-export async function createSyncJob({ entryIds, delayMs, actor }) {
+export async function createSyncJob({ entryIds, delayMs, actor, baseUrl }) {
   const running = await getRunningSyncJob();
   if (running) {
     throw new StoreError(
@@ -141,6 +142,7 @@ export async function createSyncJob({ entryIds, delayMs, actor }) {
     updatedAt: isDemoMode() ? now.toISOString() : now,
     finishedAt: null,
     actor,
+    baseUrl: baseUrl || null,
   };
 
   if (isDemoMode()) {

@@ -21,7 +21,7 @@ export async function POST(request, { params }) {
 
     if (job.status === 'running') {
       after(async () => {
-        await triggerSyncWorker(id);
+        await triggerSyncWorker(id, job.baseUrl);
       });
     }
 

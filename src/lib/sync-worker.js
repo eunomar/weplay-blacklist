@@ -27,8 +27,8 @@ export function verifySyncWorkerToken(jobId, token) {
   }
 }
 
-export function getSyncWorkerUrl(jobId) {
-  const configured = process.env.SYNC_BASE_URL;
+export function getSyncWorkerUrl(jobId, baseUrl) {
+  const configured = baseUrl || process.env.SYNC_BASE_URL;
   const vercelUrl = process.env.VERCEL_URL;
   const base = configured
     ? configured.replace(/\/+$/, '')
@@ -43,10 +43,10 @@ export function getSyncWorkerUrl(jobId) {
  * Dispara o próximo lote. É chamado pelo start e pelo worker, sempre no
  * servidor. Assim a sincronização não depende da página aberta.
  */
-export function triggerSyncWorker(jobId) {
+export function triggerSyncWorker(jobId, baseUrl) {
   const token = createSyncWorkerToken(jobId);
 
-  return fetch(getSyncWorkerUrl(jobId), {
+  return fetch(getSyncWorkerUrl(jobId, baseUrl), {
     method: 'POST',
     headers: { 'x-sync-worker-token': token },
     cache: 'no-store',

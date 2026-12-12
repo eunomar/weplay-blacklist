@@ -43,12 +43,13 @@ export async function POST(request) {
       entryIds: entries.map((entry) => entry.id),
       delayMs,
       actor: auth.user.username,
+      baseUrl: new URL(request.url).origin,
     });
 
     // O primeiro lote é disparado no servidor, depois que a resposta sai.
     // A página pode ser fechada que o worker continua até o fim.
     after(async () => {
-      await triggerSyncWorker(job.id);
+      await triggerSyncWorker(job.id, job.baseUrl);
     });
 
     return noStoreJson({ job: toPublicSyncJob(job) }, 201);
